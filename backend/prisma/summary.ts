@@ -2,6 +2,7 @@
 // Never prints connection strings, hosts, users or passwords.
 
 import { prisma } from "../src/db/prisma.js";
+import { safeErrorForLog } from "../src/logging/errors.js";
 
 const TABLES = [
   "institute",
@@ -121,8 +122,7 @@ async function main(): Promise<void> {
 try {
   await main();
 } catch (error) {
-  const message = error instanceof Error ? error.message : "unknown error";
-  console.error(`Summary failed: ${message}`);
+  console.error(`Summary failed: ${safeErrorForLog(error)}`);
   process.exitCode = 1;
 } finally {
   await prisma.$disconnect();

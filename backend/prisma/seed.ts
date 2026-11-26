@@ -4,6 +4,7 @@
 
 import { pathToFileURL } from "node:url";
 import { prisma } from "../src/db/prisma.js";
+import { safeErrorForLog } from "../src/logging/errors.js";
 
 export const INSTITUTE_ID = "inst-demo-001";
 
@@ -480,10 +481,35 @@ if (isDirectRun) {
         `marks ${EXPECTED_COUNTS.marks}, fees ${EXPECTED_COUNTS.fee}, ` +
         `activation codes ${EXPECTED_COUNTS.activation_code}`,
     );
+
+    // A fresh `db:reset` prints the codes so the demo can start immediately.
+    const codes = await prisma.activationCode.findMany({
+      orderBy: { code: "asc" },
+      include: { guardian: true, teacher: true },
+    });
+    console.log("\nActivation codes:");
+    for (const row of codes) {
+      const owner = row.guardian?.name ?? row.teacher?.name ?? "(no target)";
+      const state = row.used_at ? "USED" : "unused";
+      console.log(`  ${row.code.padEnd(14)} ${row.role.padEnd(8)} ${owner} (${state})`);
+    }
+
+    // Honest either way: `db:reset` clears links, `db:seed` keeps them.
+    const linkedGuardians = await prisma.guardian.count({
+      where: { telegram_chat_id: { not: null } },
+    });
+    const linkedTeachers = await prisma.teacher.count({
+      where: { telegram_chat_id: { not: null } },
+    });
+    console.log(
+      `\nLinked Telegram chats: ${linkedGuardians} guardian(s), ${linkedTeachers} teacher(s).`,
+    );
+    if (linkedGuardians === 0 && linkedTeachers === 0) {
+      console.log("No Telegram links (expected after a fresh db:reset).");
+    }
   } catch (error) {
     // Never print the error object wholesale: it can contain connection details.
-    const message = error instanceof Error ? error.message : "unknown error";
-    console.error(`Seed failed: ${message}`);
+    console.error(`Seed failed: ${safeErrorForLog(error)}`);
     process.exitCode = 1;
   } finally {
     await prisma.$disconnect();

@@ -3,8 +3,8 @@ import { getAiProvider, setAiLogger } from "./ai/runtime.js";
 import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./db/prisma.js";
-import { createBot } from "./telegram/bot.js";
-import { describeError } from "./telegram/errors.js";
+import { createBot, syncCommandMenu } from "./telegram/bot.js";
+import { safeErrorForLog } from "./telegram/errors.js";
 
 const app = buildApp();
 
@@ -51,6 +51,9 @@ try {
   await app.listen({ port: env.PORT, host: "0.0.0.0" });
 
   if (bot) {
+    // Menu setup is best-effort; a failure never blocks polling.
+    void syncCommandMenu(bot, app.log);
+
     // Long polling in this single process. A rejected start (bad token or
     // network) is logged but never crashes the API server.
     void bot
@@ -60,11 +63,11 @@ try {
         },
       })
       .catch((error) => {
-        app.log.error(`Telegram bot polling stopped: ${describeError(error)}`);
+        app.log.error(`Telegram bot polling stopped: ${safeErrorForLog(error)}`);
       });
   }
 } catch (error) {
-  app.log.error(describeError(error));
+  app.log.error(safeErrorForLog(error));
   await prisma.$disconnect();
   process.exit(1);
 }

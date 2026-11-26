@@ -22,6 +22,7 @@ import { classifyQuestion, type QuestionCategory } from "./classifier.js";
 import {
   AuthorizationError,
   getAuthorizedStudents,
+  mentionsUnauthorizedStudent,
   resolveActorByChatId,
   type AuthorizedStudent,
   type ResolvedGuardian,
@@ -314,6 +315,20 @@ export async function answerQuestion(
   }
 
   const matched = matchStudent(question, students);
+
+  // A parent asking about another family's child by name is refused, never
+  // silently answered for their own child.
+  if (!matched && (await mentionsUnauthorizedStudent(actor, question))) {
+    const text = messages.notAllowed(actor.language);
+    await recordAudit({
+      instituteId: actor.instituteId,
+      actorType: "guardian",
+      actorId: actor.guardianId,
+      action: "answer.denied",
+      details: { channel: "telegram", category, reason: "other_child_named" },
+    });
+    return { kind: "forbidden", category, text };
+  }
 
   if (!matched && students.length > 1) {
     const text = messages.chooseChild(actor.language);

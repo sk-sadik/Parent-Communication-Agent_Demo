@@ -67,13 +67,13 @@ function errorDetail(error: unknown): string {
   return "unknown";
 }
 
-/** 429 / resource exhausted, timeouts and 5xx are worth retrying; nothing else is. */
+/** 429 / resource exhausted, timeouts, network drops and 5xx are worth retrying. */
 export function isRetryableAiError(error: unknown): boolean {
   if (error instanceof ApiError) {
     return error.status === 408 || error.status === 429 || error.status >= 500;
   }
   const message = error instanceof Error ? error.message : String(error);
-  return /RESOURCE_EXHAUSTED|\b429\b|rate limit|quota|UNAVAILABLE|\b50[0-9]\b|ETIMEDOUT|timed? ?out/i.test(
+  return /RESOURCE_EXHAUSTED|\b429\b|rate limit|quota|UNAVAILABLE|\b50[0-9]\b|ETIMEDOUT|timed? ?out|aborted|fetch failed|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|socket hang up|network error/i.test(
     message,
   );
 }

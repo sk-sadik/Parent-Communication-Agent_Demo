@@ -9,6 +9,7 @@ import { MockAiProvider } from "../../src/ai/mockProvider.js";
 import { buildExplanationPrompt } from "../../src/ai/prompt.js";
 import type { AiProvider } from "../../src/ai/types.js";
 import { validateExplanation } from "../../src/ai/validator.js";
+import { describeError } from "../../src/logging/errors.js";
 import { env } from "../../src/config/env.js";
 import { routeQuestion } from "../../src/services/routing.js";
 import { EVAL_CASES, type EvalCase, type ExpectedFacts } from "./dataset.js";
@@ -122,9 +123,7 @@ async function runCase(testCase: EvalCase, provider: AiProvider): Promise<EvalCa
       systemInstruction: prompt.systemInstruction,
       prompt: prompt.prompt,
     }).catch((error: unknown) => {
-      problems.push(
-        `provider error: ${error instanceof Error ? error.message.slice(0, 120) : "unknown"}`,
-      );
+      problems.push(`provider error: ${describeError(error).slice(0, 120)}`);
       return null;
     });
 

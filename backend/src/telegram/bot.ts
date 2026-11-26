@@ -1,5 +1,7 @@
 import { Bot, InlineKeyboard, type Context } from "grammy";
 import type { FastifyBaseLogger } from "fastify";
+import { isDbConnectionError, withDbRetry } from "../db/errors.js";
+import { prisma } from "../db/prisma.js";
 import { redeemActivationCode, setGuardianLanguage } from "../services/activationService.js";
 import { answerQuestion, answerQuestionForStudent } from "../services/answerService.js";
 import type { QuestionCategory } from "../services/classifier.js";
@@ -25,7 +27,7 @@ import { triggerFeeReminders } from "../services/feeReminderService.js";
 import type { NotificationChannel } from "../notifications/channel.js";
 import { TelegramChannel } from "../notifications/telegramChannel.js";
 import type { Language } from "../generated/prisma/enums.js";
-import { describeError } from "./errors.js";
+import { safeErrorForLog } from "./errors.js";
 import { isLanguageChangeRequest } from "./languageIntent.js";
 import { messages } from "./messages.js";
 
@@ -51,6 +53,29 @@ function chatIdOf(ctx: Context): string | null {
   return id === undefined ? null : String(id);
 }
 
+/**
+ * Teachers have no saved language, so their Telegram app language decides.
+ * Guardians always use their saved language instead of this helper.
+ */
+function preferredLanguage(ctx: Context, fallback: Language = "en"): Language {
+  return ctx.from?.language_code?.toLowerCase().startsWith("te") ? "te" : fallback;
+}
+
+const PARENT_COMMANDS = [
+  { command: "start", description: "Link your account or choose your language" },
+  { command: "help", description: "What I can help you with" },
+  { command: "language", description: "Change language (English / Telugu)" },
+] as const;
+
+const TEACHER_COMMANDS = [
+  { command: "start", description: "Link your teacher account" },
+  { command: "help", description: "Teacher commands" },
+  { command: "announce", description: "Create a class announcement" },
+  { command: "escalations", description: "Open questions from parents" },
+  { command: "trigger_fee_reminder", description: "Send fee reminders" },
+  { command: "cancel", description: "Cancel the current message" },
+] as const;
+
 function languageKeyboard(): InlineKeyboard {
   return new InlineKeyboard().text("English", "lang:en").text("తెలుగు", "lang:te");
 }
@@ -70,20 +95,79 @@ async function answerCallback(ctx: Context): Promise<void> {
   }
 }
 
+/**
+ * Runs a handler. Connection-class database failures are retried once after a
+ * short pause (safe because every write is idempotent). If it still fails, the
+ * user gets a friendly "system is busy" message; any other failure gets the
+ * generic fallback. Secrets and SQL text never reach the user or the log.
+ */
 async function safely(
   ctx: Context,
   logger: FastifyBaseLogger,
   run: () => Promise<void>,
 ): Promise<void> {
   try {
-    await run();
+    await withDbRetry(run, { retries: 1, delayMs: 750 });
   } catch (error) {
-    logger.error(`Telegram handler failed: ${describeError(error)}`);
+    logger.error(`Telegram handler failed: ${safeErrorForLog(error)}`);
+    const fallback = isDbConnectionError(error)
+      ? messages.databaseBusy()
+      : messages.genericError();
     try {
-      await ctx.reply(messages.genericError());
+      await ctx.reply(fallback);
     } catch {
       // The user may have blocked the bot; nothing else to do.
     }
+  }
+}
+
+/**
+ * Sets the default parent menu and a per-chat teacher menu for linked teachers.
+ * Errors are logged and ignored: a missing menu must never stop the bot.
+ */
+export async function syncCommandMenu(bot: Bot, logger: FastifyBaseLogger): Promise<void> {
+  try {
+    await bot.api.setMyCommands([...PARENT_COMMANDS]);
+  } catch (error) {
+    logger.warn(`Could not set the default command menu: ${safeErrorForLog(error)}`);
+  }
+
+  let teachers: { telegram_chat_id: string | null }[];
+  try {
+    teachers = await withDbRetry(() =>
+      prisma.teacher.findMany({
+        where: { telegram_chat_id: { not: null } },
+        select: { telegram_chat_id: true },
+      }),
+    );
+  } catch (error) {
+    logger.warn(`Could not load teacher chats for the command menu: ${safeErrorForLog(error)}`);
+    return;
+  }
+
+  for (const teacher of teachers) {
+    const chatId = Number(teacher.telegram_chat_id);
+    if (!Number.isFinite(chatId)) continue;
+    try {
+      await bot.api.setMyCommands([...TEACHER_COMMANDS], {
+        scope: { type: "chat", chat_id: chatId },
+      });
+    } catch (error) {
+      logger.warn(`Could not set a teacher command menu: ${safeErrorForLog(error)}`);
+    }
+  }
+}
+
+/** Called right after a teacher links, so the menu appears without a restart. */
+async function setTeacherMenu(ctx: Context, chatId: string): Promise<void> {
+  const numericChatId = Number(chatId);
+  if (!Number.isFinite(numericChatId)) return;
+  try {
+    await ctx.api.setMyCommands([...TEACHER_COMMANDS], {
+      scope: { type: "chat", chat_id: numericChatId },
+    });
+  } catch {
+    // The menu is a convenience only.
   }
 }
 
@@ -144,7 +228,7 @@ async function handleStart(ctx: Context, deps: BotDeps): Promise<void> {
         return;
       }
       if (actor?.kind === "teacher") {
-        await ctx.reply(messages.teacherHelp());
+        await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
         return;
       }
       await ctx.reply(messages.needCode());
@@ -176,7 +260,8 @@ async function handleStart(ctx: Context, deps: BotDeps): Promise<void> {
     }
 
     deps.logger.info("Teacher linked through an activation code");
-    await ctx.reply(messages.teacherLinked(result.name, result.assignedClass));
+    await setTeacherMenu(ctx, chatId);
+    await ctx.reply(messages.teacherLinked(result.name, result.assignedClass, preferredLanguage(ctx)));
   });
 }
 
@@ -212,13 +297,33 @@ async function handleLanguageCommand(ctx: Context, deps: BotDeps): Promise<void>
       return;
     }
     if (actor.kind === "teacher") {
-      await ctx.reply(messages.teacherHelp());
+      await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
       return;
     }
 
     await ctx.reply(messages.languagePrompt(actor.name), {
       reply_markup: languageKeyboard(),
     });
+  });
+}
+
+async function handleHelp(ctx: Context, deps: BotDeps): Promise<void> {
+  await safely(ctx, deps.logger, async () => {
+    const chatId = chatIdOf(ctx);
+    if (!chatId) return;
+
+    const actor = await resolveActorByChatId(chatId);
+    if (!actor) {
+      await ctx.reply(messages.needCode());
+      return;
+    }
+
+    if (actor.kind === "guardian") {
+      await ctx.reply(messages.parentHelp(actor.language));
+      return;
+    }
+
+    await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
   });
 }
 
@@ -260,7 +365,7 @@ async function handleEscalations(ctx: Context, deps: BotDeps): Promise<void> {
       keyboard.text(`Reply ${index + 1}`, `esc:reply:${row.id}`).row();
     });
 
-    await ctx.reply(messages.escalationList(className, rows), {
+    await ctx.reply(messages.escalationList(className, rows, preferredLanguage(ctx)), {
       ...(rows.length > 0 ? { reply_markup: keyboard } : {}),
     });
   });
@@ -456,14 +561,27 @@ async function handleOtherMessage(ctx: Context, deps: BotDeps): Promise<void> {
       if (pending) {
         const text = question.trim();
         if (!text) {
-          await ctx.reply(messages.announcePrompt());
+          await ctx.reply(
+            pending.kind === "escalation_reply"
+              ? messages.escalationReplyEmpty()
+              : pending.kind === "announcement_edit"
+                ? messages.announceEditPrompt()
+                : messages.announcePrompt(),
+          );
           return;
         }
         await handlePendingInput(ctx, deps, actor, pending, text);
         return;
       }
 
-      await ctx.reply(messages.teacherHelp());
+      await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
+      return;
+    }
+
+    // Photos, stickers and other non-text updates never reach the AI or a
+    // teacher, and never create an empty escalation.
+    if (!question.trim()) {
+      await ctx.reply(messages.textOnly(actor.language));
       return;
     }
 
@@ -536,13 +654,21 @@ export function createBot({ token, logger }: CreateBotOptions): Bot {
     pending: new Map<string, PendingInput>(),
   };
 
-  // Any unhandled update error is logged and swallowed: a bad update must not
-  // crash the process.
-  bot.catch((error) => {
-    logger.error(`Unhandled Telegram update error: ${describeError(error.error)}`);
+  // Any unhandled update error is logged (redacted) and swallowed: a bad
+  // update must not crash the process. The user still gets a friendly reply.
+  bot.catch(async (error) => {
+    logger.error(`Unhandled Telegram update error: ${safeErrorForLog(error.error)}`);
+    try {
+      await error.ctx.reply(
+        isDbConnectionError(error.error) ? messages.databaseBusy() : messages.genericError(),
+      );
+    } catch {
+      // The chat may be gone; the error is already logged safely.
+    }
   });
 
   bot.command("start", (ctx) => handleStart(ctx, deps));
+  bot.command("help", (ctx) => handleHelp(ctx, deps));
   bot.command("language", (ctx) => handleLanguageCommand(ctx, deps));
   bot.command("lang", (ctx) => handleLanguageCommand(ctx, deps));
   bot.command("announce", (ctx) => handleAnnounce(ctx, deps));

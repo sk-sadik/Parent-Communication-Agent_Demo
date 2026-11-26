@@ -32,6 +32,24 @@ export async function createEscalation(
   const question = input.question.trim().slice(0, MAX_QUESTION);
   const id = randomUUID();
 
+  // Retries (a sleeping database) must not create the same escalation twice.
+  // An identical question from the same guardian that is still open and recent
+  // reuses the existing record instead.
+  const recent = await prisma.escalation.findFirst({
+    where: {
+      institute_id: actor.instituteId,
+      guardian_id: actor.guardianId,
+      question,
+      status: "open",
+      created_at: { gte: new Date(Date.now() - 5 * 60 * 1000) },
+    },
+    select: { id: true, student_id: true },
+    orderBy: { created_at: "desc" },
+  });
+  if (recent) {
+    return { id: recent.id, studentId: recent.student_id };
+  }
+
   await prisma.escalation.create({
     data: {
       id,

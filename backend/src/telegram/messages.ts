@@ -35,6 +35,7 @@ export const messages = {
         "• మార్కులు ఎలా ఉన్నాయి?\n" +
         "• ఫీజు బాకీ ఉందా?\n" +
         "• తరగతికి ఏమైనా ప్రకటనలు ఉన్నాయా?\n\n" +
+        "నేను ఏమి చేయగలనో తెలుసుకోవడానికి /help పంపండి.\n" +
         "భాష మార్చడానికి /language పంపండి."
       );
     }
@@ -48,15 +49,73 @@ export const messages = {
       "• How are the marks?\n" +
       "• Are there any fees due?\n" +
       "• Any announcements for the class?\n\n" +
+      "Send /help to see what I can do.\n" +
       "To change your language, send /language."
     );
   },
 
-  teacherLinked(name: string, assignedClass: string): string {
+  /** Parent help: only what a parent can do, in their saved language. */
+  parentHelp(language: Language): string {
+    if (language === "te") {
+      return (
+        "నేను మీ పిల్లల పాఠశాల సహాయకుడిని (AI). నేను ఇవి చేయగలను:\n" +
+        "• హాజరు చెప్పగలను — ఉదా: నా పిల్లల హాజరు ఎలా ఉంది?\n" +
+        "• మార్కులు, ప్రగతిని సరళమైన వివరణతో చెప్పగలను\n" +
+        "• ఫీజు బాకీలు చెప్పగలను\n" +
+        "• తరగతి ప్రకటనలు చూపగలను\n" +
+        "• భాష మార్చగలను — /language\n\n" +
+        "మీరు ఉపాధ్యాయుడిని అడగాలనుకునే ప్రశ్న పంపితే, నేను దానిని మీ పిల్లల ఉపాధ్యాయుడికి పంపుతాను. " +
+        "ఇలాంటి ప్రశ్నలకు నేను స్వయంగా సమాధానం ఇవ్వను."
+      );
+    }
+    return (
+      "I am your child's school AI assistant. I can help with:\n" +
+      "• Attendance — e.g. What is my child's attendance?\n" +
+      "• Marks and progress, with a short explanation\n" +
+      "• Fee dues\n" +
+      "• Class announcements\n" +
+      "• Changing your language — /language\n\n" +
+      "If you send a question that needs a teacher, I forward it to your child's teacher. " +
+      "I do not answer those questions myself."
+    );
+  },
+
+  /** Teacher help: only what a teacher can do. */
+  teacherHelp(language: Language = "en"): string {
+    if (language === "te") {
+      return (
+        "ఉపాధ్యాయ ఆదేశాలు:\n" +
+        "• /announce — తరగతి ప్రకటన రూపొందించండి (Approve చేసిన తర్వాతే తల్లిదండ్రులకు పంపబడుతుంది)\n" +
+        "• /escalations — తల్లిదండ్రుల నుండి తెరిచి ఉన్న ప్రశ్నలు\n" +
+        "• /trigger_fee_reminder — మీ తరగతి ఫీజు గుర్తుచేయడం పంపండి\n" +
+        "• /cancel — ప్రస్తుత సందేశాన్ని రద్దు చేయండి\n" +
+        "• /help — ఈ సహాయం"
+      );
+    }
+    return (
+      "Teacher commands:\n" +
+      "• /announce — create a class announcement (it is sent only after you Approve it)\n" +
+      "• /escalations — open questions from parents\n" +
+      "• /trigger_fee_reminder — send fee reminders for your class\n" +
+      "• /cancel — cancel the current message\n" +
+      "• /help — this help"
+    );
+  },
+
+  teacherLinked(name: string, assignedClass: string, language: Language = "en"): string {
+    if (language === "te") {
+      return (
+        `నమస్కారం ${name}!\n\n` +
+        `మీరు తరగతి ${assignedClass} ఉపాధ్యాయుడిగా లింక్ అయ్యారు.\n` +
+        "ఈ తరగతికి సంబంధించిన ప్రకటనలు మరియు తల్లిదండ్రుల ప్రశ్నలు మీకు వస్తాయి. " +
+        "ఆదేశాల కోసం /help పంపండి."
+      );
+    }
     return (
       `Hello ${name}!\n\n` +
       `You are linked as a teacher for class ${assignedClass}.\n` +
-      "You will receive class announcements and parent questions for this class."
+      "You will receive class announcements and parent questions for this class. " +
+      "Send /help to see the teacher commands."
     );
   },
 
@@ -108,14 +167,13 @@ export const messages = {
     if (language === "te") {
       return (
         "నేను మీ పిల్లల హాజరు, మార్కులు, ఫీజు మరియు తరగతి ప్రకటనల గురించి సహాయం చేయగలను. " +
-        "ఇతర ప్రశ్నల కోసం దయచేసి మీ పిల్లల ఉపాధ్యాయుడిని సంప్రదించండి. " +
-        "ఈ డెమోలో ఉపాధ్యాయుడికి ప్రశ్న పంపే సౌకర్యం ఇంకా అందుబాటులో లేదు."
+        "ఇతర ప్రశ్నలను నేను మీ పిల్లల ఉపాధ్యాయుడికి పంపుతాను; ఉపాధ్యాయుడు ఇక్కడ సమాధానం ఇస్తారు."
       );
     }
     return (
       "I can help with attendance, marks, fees and class announcements for your child. " +
-      "For other questions, please contact your child's teacher. " +
-      "Sending a question to a teacher is not available in this demo yet."
+      "For other questions I will forward your message to your child's teacher, " +
+      "and the teacher will reply to you here."
     );
   },
 
@@ -188,22 +246,24 @@ export const messages = {
 
   teacherNoClass(): string {
     return (
-      "Your teacher account is not assigned to a class yet. " +
-      "Please contact the school office."
+      "Your teacher account is not assigned to a class yet. Please contact the school office.\n\n" +
+      "మీ ఉపాధ్యాయ ఖాతాకు ఇంకా తరగతి కేటాయించలేదు. దయచేసి పాఠశాల కార్యాలయాన్ని సంప్రదించండి."
     );
   },
 
   cancelled(): string {
-    return "Cancelled. Send a command to start again.";
+    return (
+      "Cancelled. Send a command to start again.\n\n" +
+      "రద్దు చేయబడింది. మళ్లీ ప్రారంభించడానికి ఆదేశం పంపండి."
+    );
   },
 
-  teacherHelp(): string {
-    return (
-      "Teacher commands:\n" +
-      "• /announce — create a class announcement\n" +
-      "• /escalations — open questions from parents\n" +
-      "• /trigger_fee_reminder — send fee reminders for your class"
-    );
+  /** Non-text messages (photos, stickers) are never sent to the AI or a teacher. */
+  textOnly(language: Language): string {
+    if (language === "te") {
+      return "దయచేసి మీ ప్రశ్నను వచన సందేశంగా పంపండి.";
+    }
+    return "Please send your question as a text message.";
   },
 
   announcePrompt(): string {
@@ -219,7 +279,10 @@ export const messages = {
   },
 
   announceEmpty(): string {
-    return "The announcement text was empty. Send /announce to try again.";
+    return (
+      "The announcement text was empty. Send /announce to try again.\n\n" +
+      "ప్రకటన వచనం ఖాళీగా ఉంది. మళ్లీ ప్రయత్నించడానికి /announce పంపండి."
+    );
   },
 
   announceDraft(className: string, text: string, usedAi: boolean): string {
@@ -236,11 +299,17 @@ export const messages = {
   },
 
   announceNotDraft(): string {
-    return "This announcement can no longer be edited or rejected. It was already approved or rejected.";
+    return (
+      "This announcement can no longer be edited or rejected. It was already approved or rejected.\n\n" +
+      "ఈ ప్రకటనను ఇకపై మార్చడం లేదా తిరస్కరించడం సాధ్యం కాదు. ఇది ఇప్పటికే ఆమోదించబడింది లేదా తిరస్కరించబడింది."
+    );
   },
 
   announceRejectedReminder(): string {
-    return "This announcement was rejected earlier, so it cannot be sent.";
+    return (
+      "This announcement was rejected earlier, so it cannot be sent.\n\n" +
+      "ఈ ప్రకటన ఇంతకుముందు తిరస్కరించబడింది, కాబట్టి దానిని పంపలేము."
+    );
   },
 
   announceDeliveryReport(report: {
@@ -323,21 +392,33 @@ export const messages = {
   escalationList(
     className: string,
     items: readonly { studentName: string; question: string; createdAt: Date }[],
+    language: Language = "en",
   ): string {
     if (items.length === 0) {
-      return `No open escalations for class ${className}.`;
+      return language === "te"
+        ? `తరగతి ${className}కు తెరిచి ఉన్న ప్రశ్నలు లేవు.`
+        : `No open escalations for class ${className}.`;
     }
 
-    const lines = [`Open escalations for class ${className}:`];
+    const lines = [
+      language === "te"
+        ? `తరగతి ${className} తెరిచి ఉన్న ప్రశ్నలు:`
+        : `Open escalations for class ${className}:`,
+    ];
     items.forEach((item, index) => {
       lines.push(
         `${index + 1}. ${item.studentName} — ${item.question} (${formatDate(
           item.createdAt,
-          "en",
+          language,
         )})`,
       );
     });
-    lines.push("", "Tap Reply to answer a parent.");
+    lines.push(
+      "",
+      language === "te"
+        ? "సమాధానం ఇవ్వడానికి Reply నొక్కండి."
+        : "Tap Reply to answer a parent.",
+    );
     return lines.join("\n");
   },
 
@@ -394,7 +475,15 @@ export const messages = {
   },
 
   teacherPlaceholder(): string {
-    return "You are linked as a teacher. Teacher features will be enabled in a later step.";
+    return "You are linked as a teacher. Send /help to see the teacher commands.";
+  },
+
+  /** Friendly DB/sleeping-database fallback. Bilingual like genericError. */
+  databaseBusy(): string {
+    return (
+      "The school system is waking up or busy right now. Please try again in a moment.\n\n" +
+      "పాఠశాల వ్యవస్థ ఇప్పుడు బిజీగా ఉంది. దయచేసి కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి."
+    );
   },
 
   genericError(): string {

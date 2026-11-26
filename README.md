@@ -1,0 +1,115 @@
+# Parent Communication Agent (Demo)
+
+A school-to-parent communication demo. Parents and teachers talk to an AI
+assistant on **Telegram** instead of a mobile app. The backend is a Fastify +
+TypeScript service with PostgreSQL (Prisma), a grammY long-polling bot, and
+Google Gemini behind a small `AiProvider` interface.
+
+> **Demo only.** Telegram is a demo channel. Use **synthetic data only** — never
+> real students, parents, phone numbers or addresses. Secrets stay in `.env`,
+> which is gitignored.
+
+## What the demo does
+
+- Links guardians and teachers with one-time activation codes.
+- Answers parents about **attendance, marks, fees and class announcements**.
+- Calculates every number in backend code; the AI only explains (marks/progress)
+  and its reply is validated against the calculated facts.
+- Forwards sensitive or unsupported questions to the class teacher, then relays
+  the teacher's reply back to the parent in the parent's language.
+- Lets a teacher draft an announcement (AI improves wording without changing
+  facts), approve it, and deliver it to the linked guardians of the class.
+- Sends factual fee reminders to the fee-contact guardian only, once per
+  student + fee + due date.
+- Supports **English and Telugu** per guardian.
+
+`DEMO.md` has the 5-minute walkthrough. `Agents.md` records the project rules.
+
+## Stack (fixed)
+
+Node.js + TypeScript, Fastify, Zod, Prisma, PostgreSQL, grammY (long polling
+only), `@google/genai`, Vitest. No other frameworks are used.
+
+## Quick start
+
+Requirements: Node.js 20+ (developed on Node 24), npm, a PostgreSQL database
+(local or hosted such as Neon), and a Telegram bot token from BotFather.
+
+```powershell
+cd backend
+npm install
+Copy-Item .env.example .env   # then fill in the values
+npm run db:reset              # create schema, seed synthetic data, print codes
+npm run dev                   # HTTP server + Telegram long polling
+```
+
+`.env` values (names only — never commit values):
+
+| Name | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Pooled runtime connection |
+| `DIRECT_URL` | Direct connection for migrations |
+| `TELEGRAM_BOT_TOKEN` | BotFather token |
+| `GEMINI_API_KEY` | Google Gen AI key (optional) |
+| `AI_MODEL` | Gemini model name (optional) |
+| `AI_MAX_OUTPUT_TOKENS` | Reply cap (default 600) |
+| `PORT` | HTTP port (default 3000) |
+
+Check the API: <http://localhost:3000/health>. Only `/health` is exposed.
+
+Important commands (run in `backend/`):
+
+```powershell
+npm run db:reset      # drop, migrate, seed; prints fresh activation codes
+npm run db:seed       # reseed without dropping (keeps links and saved language)
+npm run demo:codes    # print codes and owners only
+npm run db:summary    # row counts, guardians, codes
+npm test              # Vitest
+npm run ai:eval       # mock AI evaluation
+npm run ai:eval:real  # real Gemini evaluation (needs the key)
+npm run build         # production build
+```
+
+## Security and demo boundaries
+
+- **Telegram is a DEMO-ONLY channel.** Production would use the Flutter app with
+  generic push notifications, not a consumer chat app.
+- **Synthetic data only.** The seed contains invented names and records.
+- The bot process is single-instance (Telegram long polling; two processes cause
+  a 409 conflict).
+- Every parent request is authorized: chat id → guardian → verified children →
+  data, always scoped to one institute.
+- The AI receives only pseudonymized, pre-calculated facts. Numbers, dates and
+  names in its reply are validated; on failure the deterministic template is
+  used.
+- Important actions are written to an append-only `audit_log`.
+- Errors shown to users are short and friendly; logs redact tokens, connection
+  strings and SQL text.
+
+## Deferred (not in this demo)
+
+- Flutter app and push notifications (Telegram replaces them here).
+- A staff/analytics dashboard.
+- Placement module.
+- Complaints module.
+- Response caching.
+- Background job queue (pg-boss/Redis).
+- PDF/Excel import.
+
+## Repository layout
+
+```
+backend/
+  prisma/            schema, migrations, seed, summary, demo codes
+  src/
+    ai/              provider interface, Gemini + mock, prompt, validator
+    db/              Prisma client and DB retry helper
+    logging/         secret redaction and safe log text
+    notifications/   NotificationChannel + TelegramChannel
+    routes/          health endpoint
+    services/        authorization, answers, announcements, escalations, fees
+    telegram/        bot wiring and all user-facing messages
+  tests/             Vitest suites and the AI evaluation set
+DEMO.md              step-by-step demo script
+Agents.md            project rules
+```

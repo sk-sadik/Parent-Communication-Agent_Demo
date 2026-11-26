@@ -125,6 +125,41 @@ export async function isStudentAuthorized(chatId: string, studentId: string): Pr
   return students.some((student) => student.id === studentId);
 }
 
+function nameMentioned(text: string, name: string): boolean {
+  const lower = text.toLowerCase();
+  const parts = new Set([name, name.split(/\s+/)[0] ?? ""]);
+
+  for (const part of parts) {
+    if (part.length < 3) continue;
+    const escaped = part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // Letter boundaries work for Latin and Telugu script.
+    if (new RegExp(`(^|[^\\p{L}])${escaped}([^\\p{L}]|$)`, "iu").test(lower)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * True when the question names a student in the same institute that this
+ * guardian is not allowed to see. The parent is refused instead of being
+ * answered for a different child.
+ */
+export async function mentionsUnauthorizedStudent(
+  actor: ResolvedGuardian,
+  question: string,
+): Promise<boolean> {
+  const text = question.trim();
+  if (!text) return false;
+
+  const others = await prisma.student.findMany({
+    where: { institute_id: actor.instituteId, id: { notIn: actor.studentIds } },
+    select: { name: true },
+  });
+
+  return others.some((student) => nameMentioned(text, student.name));
+}
+
 export async function requireStudentAccess(
   chatId: string,
   studentId: string,
