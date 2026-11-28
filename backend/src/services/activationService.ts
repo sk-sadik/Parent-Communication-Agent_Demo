@@ -137,7 +137,6 @@ export async function redeemActivationCode(input: RedeemInput): Promise<RedeemRe
             details: {
               activation_code_id: record.id,
               role: record.role,
-              chat_id: chatId,
             },
           },
         });
@@ -168,7 +167,6 @@ export async function redeemActivationCode(input: RedeemInput): Promise<RedeemRe
             details: {
               activation_code_id: record.id,
               role: record.role,
-              chat_id: chatId,
             },
           },
         });

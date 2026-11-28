@@ -10,6 +10,7 @@ import { improveAnnouncementText } from "../ai/announcementService.js";
 import type { NotificationChannel } from "../notifications/channel.js";
 import { assertClassAccess, type ResolvedTeacher } from "./authorizationService.js";
 import { recordAudit } from "./auditService.js";
+import { hasConsent } from "./consentService.js";
 
 export const MAX_ANNOUNCEMENT_LENGTH = 1200;
 
@@ -37,6 +38,7 @@ export interface DeliveryReport {
   alreadyDelivered: boolean;
   sent: number;
   skippedUnlinked: number;
+  skippedConsent: number;
   failed: number;
 }
 
@@ -267,6 +269,7 @@ export async function approveAndDeliverAnnouncement(
       alreadyDelivered: true,
       sent: 0,
       skippedUnlinked: 0,
+      skippedConsent: 0,
       failed: 0,
     };
   }
@@ -283,11 +286,19 @@ export async function approveAndDeliverAnnouncement(
 
   let sent = 0;
   let skippedUnlinked = 0;
+  let skippedConsent = 0;
   let failed = 0;
 
   for (const guardian of guardians) {
     if (!guardian.telegram_chat_id) {
       skippedUnlinked += 1;
+      continue;
+    }
+
+    // Checked per recipient, immediately before sending: consent can be
+    // withdrawn between approval and delivery.
+    if (!(await hasConsent(actor.instituteId, guardian.id, "announcements"))) {
+      skippedConsent += 1;
       continue;
     }
 
@@ -309,9 +320,10 @@ export async function approveAndDeliverAnnouncement(
       class: announcement.class,
       sent,
       skipped_unlinked: skippedUnlinked,
+      skipped_consent: skippedConsent,
       failed,
     },
   });
 
-  return { ok: true, alreadyDelivered: false, sent, skippedUnlinked, failed };
+  return { ok: true, alreadyDelivered: false, sent, skippedUnlinked, skippedConsent, failed };
 }

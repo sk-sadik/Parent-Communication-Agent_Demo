@@ -11,12 +11,14 @@ import type { NotificationChannel } from "../notifications/channel.js";
 import { messages } from "../telegram/messages.js";
 import { formatAmount, formatDate } from "./format.js";
 import { recordAudit } from "./auditService.js";
+import { hasConsent } from "./consentService.js";
 import type { ResolvedTeacher } from "./authorizationService.js";
 
 export type FeeSkipReason =
   | "no_dues"
   | "no_fee_contact"
   | "no_telegram"
+  | "no_consent"
   | "already_sent"
   | "delivery_failed";
 
@@ -48,6 +50,7 @@ function emptySkipCounts(): Record<FeeSkipReason, number> {
     no_dues: 0,
     no_fee_contact: 0,
     no_telegram: 0,
+    no_consent: 0,
     already_sent: 0,
     delivery_failed: 0,
   };
@@ -139,6 +142,12 @@ export async function triggerFeeReminders(
 
     if (!guardian.telegram_chat_id) {
       await skip(actor.instituteId, actor.teacherId, student.id, "no_telegram", report);
+      continue;
+    }
+
+    // Consent is checked per recipient, immediately before anything is sent.
+    if (!(await hasConsent(actor.instituteId, guardian.id, "fee_alerts"))) {
+      await skip(actor.instituteId, actor.teacherId, student.id, "no_consent", report);
       continue;
     }
 

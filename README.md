@@ -21,6 +21,8 @@ Google Gemini behind a small `AiProvider` interface.
   facts), approve it, and deliver it to the linked guardians of the class.
 - Sends factual fee reminders to the fee-contact guardian only, once per
   student + fee + due date.
+- Asks for **consent** before sharing school data, and lets a parent review or
+  withdraw it at any time with `/privacy`, `/consent` and `/withdraw`.
 - Supports **English and Telugu** per guardian.
 
 `DEMO.md` has the 5-minute walkthrough. `Agents.md` records the project rules.
@@ -82,7 +84,15 @@ npm run build         # production build
 - The AI receives only pseudonymized, pre-calculated facts. Numbers, dates and
   names in its reply are validated; on failure the deterministic template is
   used.
-- Important actions are written to an append-only `audit_log`.
+- Important actions are written to an append-only `audit_log`. Audit rows keep
+  outcomes and reference ids, never activation codes or the parent's question
+  text (a question forwarded to a teacher is stored on the escalation itself so
+  the teacher can answer it).
+- **Consent is an append-only log.** Each grant or withdrawal appends one row per
+  category (`data_processing`, `announcements`, `fee_alerts`); the latest row is
+  the current state. Answers, announcements, fee reminders and teacher replies
+  all check the same `hasConsent` function immediately before data is used or a
+  message is sent. `/withdraw` stops all three categories.
 - Errors shown to users are short and friendly; logs redact tokens, connection
   strings and SQL text.
 

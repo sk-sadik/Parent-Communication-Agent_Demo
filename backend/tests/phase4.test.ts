@@ -13,6 +13,7 @@ import {
 import type { AiLogger } from "../src/ai/runtime.js";
 import { validateExplanation } from "../src/ai/validator.js";
 import { prisma } from "../src/db/prisma.js";
+import { grantAllConsent } from "./consentFixture.js";
 import { answerQuestion, answerQuestionForStudent } from "../src/services/answerService.js";
 import {
   summarizeAttendance,
@@ -76,6 +77,8 @@ async function resetFixtures(): Promise<void> {
       { id: "p4-gte", institute_id: INST, name: "Telugu Parent", language: "te", telegram_chat_id: CHAT_GTE },
     ],
   });
+
+  await grantAllConsent(INST, ["p4-g1", "p4-g2", "p4-gte"]);
 
   await prisma.student.createMany({
     data: [

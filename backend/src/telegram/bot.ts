@@ -24,6 +24,12 @@ import {
   replyToEscalation,
 } from "../services/escalationWorkflowService.js";
 import { triggerFeeReminders } from "../services/feeReminderService.js";
+import {
+  CONSENT_CATEGORIES,
+  getConsentState,
+  hasConsent,
+  recordConsent,
+} from "../services/consentService.js";
 import type { NotificationChannel } from "../notifications/channel.js";
 import { TelegramChannel } from "../notifications/telegramChannel.js";
 import type { Language } from "../generated/prisma/enums.js";
@@ -65,6 +71,9 @@ const PARENT_COMMANDS = [
   { command: "start", description: "Link your account or choose your language" },
   { command: "help", description: "What I can help you with" },
   { command: "language", description: "Change language (English / Telugu)" },
+  { command: "privacy", description: "How your data is used" },
+  { command: "consent", description: "Review or give your permission" },
+  { command: "withdraw", description: "Withdraw your permission" },
 ] as const;
 
 const TEACHER_COMMANDS = [
@@ -78,6 +87,33 @@ const TEACHER_COMMANDS = [
 
 function languageKeyboard(): InlineKeyboard {
   return new InlineKeyboard().text("English", "lang:en").text("తెలుగు", "lang:te");
+}
+
+type ConsentSourceTag = "activation" | "command";
+
+function consentKeyboard(source: ConsentSourceTag): InlineKeyboard {
+  return new InlineKeyboard()
+    .text("I agree", `consent:grant:${source}`)
+    .text("Not now", `consent:decline:${source}`);
+}
+
+/** Shared guard for the parent-only consent commands. */
+async function resolveGuardian(
+  ctx: Context,
+): Promise<{ kind: "guardian"; guardianId: string; instituteId: string; language: Language } | null> {
+  const chatId = chatIdOf(ctx);
+  if (!chatId) return null;
+
+  const actor = await resolveActorByChatId(chatId);
+  if (!actor) {
+    await ctx.reply(messages.needCode());
+    return null;
+  }
+  if (actor.kind === "teacher") {
+    await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
+    return null;
+  }
+  return actor;
 }
 
 function draftKeyboard(announcementId: string): InlineKeyboard {
@@ -283,6 +319,18 @@ async function handleLanguageChoice(ctx: Context, deps: BotDeps): Promise<void> 
     }
 
     await ctx.reply(messages.welcome(result.name, result.language));
+
+    // Consent is asked at activation, after the language is known. Nothing is
+    // recorded as granted until the parent taps the button.
+    const linked = await resolveActorByChatId(chatId);
+    if (linked?.kind === "guardian") {
+      const granted = await hasConsent(linked.instituteId, linked.guardianId, "data_processing");
+      if (!granted) {
+        await ctx.reply(messages.consentNotice(result.language), {
+          reply_markup: consentKeyboard("activation"),
+        });
+      }
+    }
   });
 }
 
@@ -324,6 +372,77 @@ async function handleHelp(ctx: Context, deps: BotDeps): Promise<void> {
     }
 
     await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
+  });
+}
+
+async function handlePrivacyCommand(ctx: Context, deps: BotDeps): Promise<void> {
+  await safely(ctx, deps.logger, async () => {
+    const guardian = await resolveGuardian(ctx);
+    if (!guardian) return;
+
+    const state = await getConsentState(guardian.instituteId, guardian.guardianId);
+    await ctx.reply(messages.privacyNotice(state, guardian.language));
+  });
+}
+
+async function handleConsentCommand(ctx: Context, deps: BotDeps): Promise<void> {
+  await safely(ctx, deps.logger, async () => {
+    const guardian = await resolveGuardian(ctx);
+    if (!guardian) return;
+
+    const state = await getConsentState(guardian.instituteId, guardian.guardianId);
+    const text = messages.consentStatus(state, guardian.language);
+
+    if (Object.values(state).every((value) => value === "granted")) {
+      await ctx.reply(text);
+      return;
+    }
+    await ctx.reply(text, { reply_markup: consentKeyboard("command") });
+  });
+}
+
+async function handleWithdrawCommand(ctx: Context, deps: BotDeps): Promise<void> {
+  await safely(ctx, deps.logger, async () => {
+    const guardian = await resolveGuardian(ctx);
+    if (!guardian) return;
+
+    await recordConsent({
+      instituteId: guardian.instituteId,
+      guardianId: guardian.guardianId,
+      status: "withdrawn",
+      source: "telegram_command",
+    });
+    await ctx.reply(messages.consentWithdrawn(guardian.language));
+  });
+}
+
+async function handleConsentChoice(
+  ctx: Context,
+  deps: BotDeps,
+  action: "grant" | "decline",
+  source: ConsentSourceTag,
+): Promise<void> {
+  await safely(ctx, deps.logger, async () => {
+    await answerCallback(ctx);
+
+    const guardian = await resolveGuardian(ctx);
+    if (!guardian) return;
+
+    // Every tap appends a row. The latest row per category is the state, so a
+    // guardian can change their mind in either direction any number of times.
+    await recordConsent({
+      instituteId: guardian.instituteId,
+      guardianId: guardian.guardianId,
+      status: action === "grant" ? "granted" : "withdrawn",
+      source: source === "activation" ? "telegram_activation" : "telegram_command",
+      categories: CONSENT_CATEGORIES,
+    });
+
+    await ctx.reply(
+      action === "grant"
+        ? messages.consentGranted(guardian.language)
+        : messages.consentDeclined(guardian.language),
+    );
   });
 }
 
@@ -532,6 +651,9 @@ async function handlePendingInput(
     case "wrong_class":
       await ctx.reply(messages.escalationReplyWrongClass());
       break;
+    case "consent_withdrawn":
+      await ctx.reply(messages.escalationReplyConsent(preferredLanguage(ctx)));
+      break;
     case "delivery_failed":
       await ctx.reply(messages.escalationReplyFailed("Telegram delivery failed"));
       break;
@@ -606,6 +728,11 @@ async function handleOtherMessage(ctx: Context, deps: BotDeps): Promise<void> {
       }
     }
 
+    if (result.kind === "consent_required") {
+      await ctx.reply(result.text, { reply_markup: consentKeyboard("command") });
+      return;
+    }
+
     if (result.kind === "choose_child" && result.options?.length) {
       const keyboard = new InlineKeyboard();
       for (const option of result.options) {
@@ -623,6 +750,7 @@ async function handleOtherMessage(ctx: Context, deps: BotDeps): Promise<void> {
 const ASK_PATTERN = /^ask:(attendance|marks|progress|fees|announcements):([A-Za-z0-9_-]+)$/;
 const ANNOUNCEMENT_PATTERN = /^ann:(approve|edit|reject):([A-Za-z0-9-]+)$/;
 const ESCALATION_REPLY_PATTERN = /^esc:reply:([A-Za-z0-9-]+)$/;
+const CONSENT_PATTERN = /^consent:(grant|decline):(activation|command)$/;
 
 async function handleChildChoice(ctx: Context, deps: BotDeps): Promise<void> {
   await safely(ctx, deps.logger, async () => {
@@ -637,6 +765,10 @@ async function handleChildChoice(ctx: Context, deps: BotDeps): Promise<void> {
     if (!chatId) return;
 
     const result = await answerQuestionForStudent(chatId, studentId, category);
+    if (result.kind === "consent_required") {
+      await ctx.reply(result.text, { reply_markup: consentKeyboard("command") });
+      return;
+    }
     await ctx.reply(result.text);
   });
 }
@@ -671,11 +803,20 @@ export function createBot({ token, logger }: CreateBotOptions): Bot {
   bot.command("help", (ctx) => handleHelp(ctx, deps));
   bot.command("language", (ctx) => handleLanguageCommand(ctx, deps));
   bot.command("lang", (ctx) => handleLanguageCommand(ctx, deps));
+  bot.command("privacy", (ctx) => handlePrivacyCommand(ctx, deps));
+  bot.command("consent", (ctx) => handleConsentCommand(ctx, deps));
+  bot.command("withdraw", (ctx) => handleWithdrawCommand(ctx, deps));
   bot.command("announce", (ctx) => handleAnnounce(ctx, deps));
   bot.command("escalations", (ctx) => handleEscalations(ctx, deps));
   bot.command("trigger_fee_reminder", (ctx) => handleFeeReminder(ctx, deps));
   bot.command("cancel", (ctx) => handleCancel(ctx, deps));
   bot.callbackQuery(/^lang:(en|te)$/, (ctx) => handleLanguageChoice(ctx, deps));
+  bot.callbackQuery(CONSENT_PATTERN, (ctx) => {
+    const match = Array.isArray(ctx.match) ? ctx.match : [];
+    const action = match[1] === "grant" ? "grant" : "decline";
+    const source = match[2] === "activation" ? "activation" : "command";
+    return handleConsentChoice(ctx, deps, action, source);
+  });
   bot.callbackQuery(ASK_PATTERN, (ctx) => handleChildChoice(ctx, deps));
   bot.callbackQuery(ANNOUNCEMENT_PATTERN, (ctx) => {
     const match = Array.isArray(ctx.match) ? ctx.match : [];

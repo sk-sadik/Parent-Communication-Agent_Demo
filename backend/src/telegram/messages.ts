@@ -3,7 +3,46 @@
 
 import type { Language } from "../generated/prisma/enums.js";
 import type { QuestionCategory } from "../services/classifier.js";
+import type { ConsentStateByCategory } from "../services/consentService.js";
 import { formatDate } from "../services/format.js";
+
+// Shared by /consent and /privacy so both always show the same state.
+function consentStatusText(
+  state: ConsentStateByCategory,
+  language: Language,
+): string {
+  const categoryLabels = {
+    data_processing: {
+      en: "School data (attendance, marks, fees)",
+      te: "పాఠశాల డేటా (హాజరు, మార్కులు, ఫీజు)",
+    },
+    announcements: { en: "Class announcements", te: "తరగతి ప్రకటనలు" },
+    fee_alerts: { en: "Fee reminders", te: "ఫీజు గుర్తుచేయడం" },
+  } as const;
+
+  const lines =
+    language === "te" ? ["మీ అనుమతి స్థితి:", ""] : ["Your permission settings:", ""];
+
+  for (const category of ["data_processing", "announcements", "fee_alerts"] as const) {
+    const status = state[category];
+    const mark = status === "granted" ? "[x]" : "[ ]";
+    const label =
+      status === "granted"
+        ? language === "te"
+          ? "అంగీకరించారు"
+          : "agreed"
+        : status === "withdrawn"
+          ? language === "te"
+            ? "ఉపసంహరించారు"
+            : "withdrawn"
+          : language === "te"
+            ? "ఇంకా నిర్ణయించలేదు"
+            : "not set";
+    lines.push(`${mark} ${categoryLabels[category][language]} — ${label}`);
+  }
+
+  return lines.join("\n");
+}
 
 export const messages = {
   needCode(): string {
@@ -266,6 +305,120 @@ export const messages = {
     return "Please send your question as a text message.";
   },
 
+  // Consent and privacy. The demo only ever holds synthetic data, and this text
+  // says so plainly. Nothing here asks for more data than the school already has.
+
+  consentNotice(language: Language): string {
+    if (language === "te") {
+      return (
+        "మీరు AI సహాయకుడితో మాట్లాడుతున్నారు. ఇది ఒక డెమో; ఇక్కడ ఉన్న విద్యార్థి డేటా కల్పితమైనది.\n\n" +
+        "మీ పిల్లల హాజరు, మార్కులు, ఫీజు వివరాలు మరియు తరగతి ప్రకటనలు చూపడానికి నేను మీ అనుమతి కావాలి. " +
+        "మీరు ఎప్పుడైనా /withdraw పంపి అనుమతిని ఉపసంహరించుకోవచ్చు.\n\n" +
+        "కొనసాగించడానికి 'అంగీకరిస్తున్నాను' నొక్కండి. వివరాలకు /privacy పంపండి."
+      );
+    }
+    return (
+      "You are talking to an AI assistant. This is a demo, and the student data here is synthetic.\n\n" +
+      "To show your child's attendance, marks, fee details and class announcements, I need your " +
+      "permission to process this school data. You can withdraw it at any time with /withdraw.\n\n" +
+      "Tap \"I agree\" to continue. Send /privacy for details."
+    );
+  },
+
+  consentGranted(language: Language): string {
+    if (language === "te") {
+      return (
+        "ధన్యవాదాలు. మీరు ఇప్పుడు హాజరు, మార్కులు, ఫీజు మరియు తరగతి ప్రకటనల గురించి అడగవచ్చు. " +
+        "మీ అనుమతిని ఎప్పుడైనా /withdraw తో ఉపసంహరించుకోవచ్చు."
+      );
+    }
+    return (
+      "Thank you. You can now ask about attendance, marks, fees and class announcements. " +
+      "You can withdraw your permission at any time with /withdraw."
+    );
+  },
+
+  consentDeclined(language: Language): string {
+    if (language === "te") {
+      return (
+        "సరే. మీరు అంగీకరించే వరకు నేను పాఠశాల డేటాను చూపను. " +
+        "మళ్లీ అనుమతి ఇవ్వడానికి /consent పంపండి."
+      );
+    }
+    return (
+      "No problem. I will not share school data until you agree. " +
+      "Send /consent whenever you want to review or agree."
+    );
+  },
+
+  consentRequired(language: Language): string {
+    if (language === "te") {
+      return (
+        "పాఠశాల డేటాను చూపడానికి ముందు మీ అనుమతి కావాలి. " +
+        "దయచేసి /consent పంపి 'అంగీకరిస్తున్నాను' నొక్కండి. వివరాలకు /privacy."
+      );
+    }
+    return (
+      "I need your permission before I can share school data. " +
+      "Send /consent and tap \"I agree\". Send /privacy for details."
+    );
+  },
+
+  consentStatus(state: ConsentStateByCategory, language: Language): string {
+    const base = consentStatusText(state, language);
+    if (Object.values(state).every((value) => value === "granted")) {
+      return base;
+    }
+    return (
+      base +
+      "\n\n" +
+      (language === "te"
+        ? "అనుమతి ఇవ్వడానికి క్రింది బటన్ నొక్కండి. ఉపసంహరించడానికి /withdraw పంపండి."
+        : "Tap the button below to agree. Send /withdraw to remove permission.")
+    );
+  },
+
+  privacyNotice(state: ConsentStateByCategory, language: Language): string {
+    const status = consentStatusText(state, language);
+
+    if (language === "te") {
+      return (
+        "గోప్యతా సమాచారం (డెమో)\n\n" +
+        "• ఈ బాట్ డెమో కోసం మాత్రమే; విద్యార్థి డేటా కల్పితమైనది.\n" +
+        "• నేను పాఠశాల రికార్డుల నుండి హాజరు, మార్కులు, ఫీజు మరియు ప్రకటనలను మాత్రమే చూస్తాను.\n" +
+        "• గణనలు (శాతం, సగటు, బాకీ) బ్యాకెండ్‌లో లెక్కిస్తారు; AI కేవలం వివరణ ఇస్తుంది.\n" +
+        "• AIకి పేర్లు, ఫోన్ నంబర్లు, చిరునామాలు పంపబడవు — 'Student A' వంటి గుర్తింపు లేని వివరాలే పంపబడతాయి.\n" +
+        "• ఉపాధ్యాయుడికి పంపే ప్రశ్నలు మినహా, మీ ప్రశ్న వచనం ఆడిట్ లాగ్‌లో నిల్వ చేయబడదు.\n" +
+        "• మీరు /withdraw తో అనుమతిని ఉపసంహరించుకోవచ్చు; అప్పుడు డేటా సమాధానాలు, ప్రకటనలు, ఫీజు గుర్తుచేయడం ఆగిపోతాయి.\n\n" +
+        status
+      );
+    }
+
+    return (
+      "Privacy notice (demo)\n\n" +
+      "• This bot is a demo; all student data is synthetic.\n" +
+      "• I only read attendance, marks, fees and announcements from school records.\n" +
+      "• Percentages, averages, trends and dues are calculated by school code; the AI only explains them.\n" +
+      "• The AI never receives names, phone numbers or addresses — only pseudonymized facts such as \"Student A\".\n" +
+      "• Your question text is not stored in the audit log, except questions forwarded to your child's teacher.\n" +
+      "• You can withdraw permission with /withdraw. Data answers, announcements and fee reminders then stop.\n\n" +
+      status
+    );
+  },
+
+  consentWithdrawn(language: Language): string {
+    if (language === "te") {
+      return (
+        "మీ అనుమతి ఉపసంహరించబడింది. ఇప్పుడు నేను పాఠశాల డేటాను చూపను, ప్రకటనలు లేదా ఫీజు గుర్తుచేయడం పంపను. " +
+        "మళ్లీ అనుమతి ఇవ్వడానికి /consent పంపండి."
+      );
+    }
+    return (
+      "Your permission has been withdrawn. I will not share school data, announcements or fee reminders now. " +
+      "Send /consent to agree again."
+    );
+  },
+
   announcePrompt(): string {
     return (
       "Send the announcement text for your class.\n" +
@@ -316,6 +469,7 @@ export const messages = {
     alreadyDelivered: boolean;
     sent: number;
     skippedUnlinked: number;
+    skippedConsent: number;
     failed: number;
   }): string {
     if (report.alreadyDelivered) {
@@ -328,6 +482,11 @@ export const messages = {
     if (report.skippedUnlinked > 0) {
       lines.push(
         `${report.skippedUnlinked} parent${report.skippedUnlinked === 1 ? " was" : "s were"} skipped: no linked Telegram chat.`,
+      );
+    }
+    if (report.skippedConsent > 0) {
+      lines.push(
+        `${report.skippedConsent} parent${report.skippedConsent === 1 ? " was" : "s were"} skipped: no permission for announcements.`,
       );
     }
     if (report.failed > 0) {
@@ -376,6 +535,19 @@ export const messages = {
 
   escalationReplyWrongClass(): string {
     return "This escalation is not for your class.";
+  },
+
+  escalationReplyConsent(language: Language = "en"): string {
+    if (language === "te") {
+      return (
+        "తల్లిదండ్రులు తమ అనుమతిని ఉపసంహరించుకున్నారు, కాబట్టి సమాధానం పంపబడలేదు. " +
+        "ప్రశ్న ఇంకా తెరిచి ఉంది."
+      );
+    }
+    return (
+      "The parent has withdrawn permission, so the reply was not sent. " +
+      "The escalation is still open."
+    );
   },
 
   escalationNotFound(): string {
@@ -457,6 +629,7 @@ export const messages = {
     ];
 
     const labels: Record<string, string> = {
+      no_consent: "guardian has not agreed to fee alerts",
       no_dues: "no dues",
       no_fee_contact: "no fee-contact guardian",
       no_telegram: "guardian has no linked Telegram chat",

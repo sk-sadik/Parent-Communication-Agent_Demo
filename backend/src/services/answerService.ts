@@ -28,6 +28,7 @@ import {
   type ResolvedGuardian,
 } from "./authorizationService.js";
 import { recordAudit } from "./auditService.js";
+import { hasConsent } from "./consentService.js";
 import { createEscalation } from "./escalationService.js";
 import { routeQuestion } from "./routing.js";
 import {
@@ -40,6 +41,7 @@ import {
 export type AnswerKind =
   | "answer"
   | "choose_child"
+  | "consent_required"
   | "escalated"
   | "other"
   | "no_data"
@@ -63,8 +65,6 @@ export interface AnswerResult {
   escalationId?: string;
 }
 
-const MAX_AUDIT_QUESTION = 500;
-
 function auditQuestion(
   actor: ResolvedGuardian,
   category: QuestionCategory,
@@ -79,7 +79,9 @@ function auditQuestion(
     details: {
       channel: "telegram",
       category,
-      text: text.slice(0, MAX_AUDIT_QUESTION),
+      // Audit hygiene: keep the shape of the event, never the parent's words or
+      // any identifier beyond the synthetic guardian/student ids.
+      question_chars: text.length,
       ...(studentId ? { student_id: studentId } : {}),
     },
   });
@@ -100,7 +102,7 @@ function auditAnswer(
     details: {
       channel: "telegram",
       category,
-      text,
+      answer_chars: text.length,
       ...(studentId ? { student_id: studentId } : {}),
       ...(aiUsed === undefined ? {} : { ai_used: aiUsed }),
     },
@@ -281,6 +283,24 @@ export async function answerQuestion(
 
   const decision = routeQuestion(question);
   const category = decision.category;
+
+  // One central consent check: no guardian data is retrieved, explained or
+  // forwarded to a teacher until the guardian has agreed to data processing.
+  if (!(await hasConsent(actor.instituteId, actor.guardianId, "data_processing"))) {
+    await recordAudit({
+      instituteId: actor.instituteId,
+      actorType: "guardian",
+      actorId: actor.guardianId,
+      action: "answer.blocked",
+      details: { channel: "telegram", category, reason: "no_consent" },
+    });
+    return {
+      kind: "consent_required",
+      category,
+      text: messages.consentRequired(actor.language),
+    };
+  }
+
   const students = await getAuthorizedStudents(chatId);
 
   if (students.length === 0) {
@@ -370,6 +390,23 @@ export async function answerQuestionForStudent(
   }
   if (actor.kind === "teacher") {
     return { kind: "teacher", category, text: messages.teacherPlaceholder() };
+  }
+
+  // Same central check as answerQuestion: a forged or stale inline button
+  // cannot bypass consent.
+  if (!(await hasConsent(actor.instituteId, actor.guardianId, "data_processing"))) {
+    await recordAudit({
+      instituteId: actor.instituteId,
+      actorType: "guardian",
+      actorId: actor.guardianId,
+      action: "answer.blocked",
+      details: { channel: "telegram", category, reason: "no_consent" },
+    });
+    return {
+      kind: "consent_required",
+      category,
+      text: messages.consentRequired(actor.language),
+    };
   }
 
   return answerForStudent(chatId, actor, category, studentId, "");

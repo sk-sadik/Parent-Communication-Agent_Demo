@@ -24,6 +24,7 @@ import {
 } from "../src/services/escalationWorkflowService.js";
 import { triggerFeeReminders } from "../src/services/feeReminderService.js";
 import { FakeNotificationChannel } from "./fakeChannel.js";
+import { grantAllConsent } from "./consentFixture.js";
 
 const INST = "inst-test-p5";
 
@@ -87,6 +88,8 @@ async function resetFixtures(): Promise<void> {
       { id: "gdn-p5-5", institute_id: INST, name: "Bina Parent", language: "en", telegram_chat_id: CHAT_GUARDIAN_5 },
     ],
   });
+
+  await grantAllConsent(INST, ["gdn-p5-1", "gdn-p5-2", "gdn-p5-3", "gdn-p5-4", "gdn-p5-5"]);
 
   await prisma.guardianStudentLink.createMany({
     data: [
@@ -233,6 +236,7 @@ describe("announcement workflow", () => {
       alreadyDelivered: false,
       sent: 3,
       skippedUnlinked: 1,
+      skippedConsent: 0,
       failed: 0,
     });
 
@@ -247,6 +251,7 @@ describe("announcement workflow", () => {
       alreadyDelivered: true,
       sent: 0,
       skippedUnlinked: 0,
+      skippedConsent: 0,
       failed: 0,
     });
     expect(channel.guardianSends).toHaveLength(3);

@@ -5,6 +5,7 @@ import { describeError, redactSecrets, safeErrorForLog } from "../src/logging/er
 import { answerQuestion } from "../src/services/answerService.js";
 import { messages } from "../src/telegram/messages.js";
 import { prisma } from "../src/db/prisma.js";
+import { grantAllConsent } from "./consentFixture.js";
 
 const INST = "inst-test-p6";
 const CHAT_PARENT_A = "p6-parent-a";
@@ -32,6 +33,8 @@ beforeAll(async () => {
       { id: "gdn-p6-b", institute_id: INST, name: "Parent B", language: "en", telegram_chat_id: CHAT_PARENT_B },
     ],
   });
+
+  await grantAllConsent(INST, ["gdn-p6-a", "gdn-p6-b"]);
 
   await prisma.guardianStudentLink.createMany({
     data: [

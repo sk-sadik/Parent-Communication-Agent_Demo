@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../src/db/prisma.js";
+import { grantAllConsent } from "./consentFixture.js";
 import { classifyQuestion } from "../src/services/classifier.js";
 import {
   calculateTrend,
@@ -45,6 +46,9 @@ async function resetFixtures(): Promise<void> {
       { id: "p3-gte", institute_id: INST_B, name: "Telugu Parent", language: "te", telegram_chat_id: CHAT_GTE },
     ],
   });
+
+  await grantAllConsent(INST_B, ["p3-g1", "p3-g2", "p3-gte"]);
+  await grantAllConsent(INST_C, ["p3-gc"]);
 
   await prisma.teacher.createMany({
     data: [

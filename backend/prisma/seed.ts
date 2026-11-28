@@ -55,6 +55,7 @@ const STUDENTS: StudentSeed[] = [
   { id: "stu-6a-001", name: "Rohan Das", class: "6A", roll_number: "6A-01", base_score: 58 },
   { id: "stu-6a-002", name: "Meera Iyer", class: "6A", roll_number: "6A-02", base_score: 80 },
   { id: "stu-6a-003", name: "Karthik Varma", class: "6A", roll_number: "6A-03", base_score: 64 },
+  { id: "stu-5a-004", name: "Husamuddin", class: "5A", roll_number: "5A-04", base_score: 70 },
 ];
 
 interface GuardianSeed {
@@ -70,6 +71,7 @@ const GUARDIANS: GuardianSeed[] = [
   { id: "gdn-002", name: "Sunita Kumar", language: "te" },
   { id: "gdn-003", name: "Anil Das", language: "en" },
   { id: "gdn-004", name: "Padma Nandini", language: "en" },
+  { id: "gdn-005", name: "HMN-parent", language: "en" },
 ];
 
 interface LinkSeed {
@@ -88,6 +90,7 @@ const LINKS: LinkSeed[] = [
   { id: "lnk-004", guardian_id: "gdn-003", student_id: "stu-6a-002", relationship: "guardian", is_fee_contact: true },
   { id: "lnk-005", guardian_id: "gdn-004", student_id: "stu-5a-003", relationship: "mother", is_fee_contact: true },
   { id: "lnk-006", guardian_id: "gdn-004", student_id: "stu-6a-003", relationship: "aunt", is_fee_contact: true },
+  { id: "lnk-007", guardian_id: "gdn-005", student_id: "stu-5a-004", relationship: "parent", is_fee_contact: true },
 ];
 
 interface CodeSeed {
@@ -106,6 +109,7 @@ const ACTIVATION_CODES: CodeSeed[] = [
   { id: "act-004", code: "PARENT-G7H8", role: "guardian", guardian_id: "gdn-004" },
   { id: "act-005", code: "TEACHER-J9K1", role: "teacher", teacher_id: "tch-5a-001" },
   { id: "act-006", code: "TEACHER-L3M4", role: "teacher", teacher_id: "tch-6a-001" },
+  { id: "act-007", code: "PARENT-H5M9", role: "guardian", guardian_id: "gdn-005" },
 ];
 
 const SUBJECTS = ["Mathematics", "English", "Science", "Telugu"];
@@ -118,6 +122,7 @@ const TESTS = [
 // Aarav's maths scores improve visibly across the three tests.
 const SCORE_OVERRIDES: Record<string, number[]> = {
   "stu-5a-001|Mathematics": [52, 67, 84],
+  "stu-5a-004|Mathematics": [62, 70, 78],
 };
 
 interface FeeSeed {

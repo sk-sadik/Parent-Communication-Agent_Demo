@@ -15,6 +15,7 @@ import {
   type ResolvedTeacher,
 } from "./authorizationService.js";
 import { recordAudit } from "./auditService.js";
+import { hasConsent } from "./consentService.js";
 
 const MAX_REPLY = 1000;
 
@@ -156,6 +157,7 @@ export type ReplyFailureReason =
   | "not_found"
   | "wrong_class"
   | "closed"
+  | "consent_withdrawn"
   | "delivery_failed";
 
 /** A single open escalation, only when it belongs to the teacher's class. */
@@ -209,6 +211,20 @@ export async function replyToEscalation(
     return { ok: false, reason: "wrong_class" };
   }
   if (escalation.status !== "open") return { ok: false, reason: "closed" };
+
+  // A teacher reply carries the child's context back to the parent, so the
+  // guardian's consent is checked again right before sending. The escalation is
+  // left open, so nothing is lost if consent is granted again.
+  if (!(await hasConsent(escalation.institute_id, escalation.guardian_id, "data_processing"))) {
+    await recordAudit({
+      instituteId: escalation.institute_id,
+      actorType: "system",
+      actorId: null,
+      action: "escalation.reply_blocked",
+      details: { escalation_id: escalationId, reason: "no_consent" },
+    });
+    return { ok: false, reason: "consent_withdrawn" };
+  }
 
   const claimed = await prisma.escalation.updateMany({
     where: { id: escalationId, institute_id: actor.instituteId, status: "open" },

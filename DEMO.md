@@ -44,6 +44,7 @@ Expected codes (the seed prints them too):
 | `PARENT-C3D4` | guardian | Sunita Kumar (mother of Sai Kumar, 5A, Telugu) |
 | `PARENT-E5F6` | guardian | Anil Das (father of Rohan Das and Meera Iyer, 6A) |
 | `PARENT-G7H8` | guardian | Padma Nandini (mother/aunt of Bhavya Nandini 5A and Karthik Varma 6A) |
+| `PARENT-H5M9` | guardian | HMN-parent (parent of Husamuddin, 5A) |
 | `TEACHER-J9K1` | teacher | Lakshmi Rao (5A) |
 | `TEACHER-L3M4` | teacher | Venkatesh Gupta (6A) |
 
@@ -62,6 +63,18 @@ with **English** and **తెలుగు** buttons. Tap **English**.
 
 Expected: a welcome that says **"You are talking to an AI assistant"**, lists
 attendance / marks / fees / announcements, and mentions `/help` and `/language`.
+
+Directly after the welcome, the bot sends a **consent notice** with
+**I agree** / **Not now** buttons. This is the consent gate: no school data is
+shared until the parent taps **I agree**. Tap **I agree**.
+
+Expected: `Thank you. You can now ask about attendance, marks, fees and class
+announcements.`
+
+If you tap **Not now** instead, a data question replies with the
+`I need your permission...` message. `/consent` shows the current settings and
+lets the parent agree later; `/withdraw` removes permission; `/privacy` explains
+what is stored and how it is used.
 
 ### (b) Ask attendance
 
@@ -275,7 +288,8 @@ npm run dev           # restart the single bot process
 
 `npm run db:seed` re-runs the idempotent seed **without** dropping data: it
 resets the codes to unused but keeps existing Telegram links and each parent's
-saved language. Use `db:reset` when you want a completely clean demo.
+saved language. Use `db:reset` when you want a completely clean demo; it also
+clears every consent row, so each parent goes through the consent step again.
 
 ## Known limitations
 
@@ -285,7 +299,7 @@ saved language. Use `db:reset` when you want a completely clean demo.
   on restart.
 - Free-tier limits apply (database suspend, AI quota, Telegram rate limits).
 - English and Telugu only; plain text (no markdown or buttons beyond language,
-  child choice, announcement actions and escalation reply).
+  consent, child choice, announcement actions and escalation reply).
 - Deferred: dashboard, placement module, complaints module, response caching,
   job queue, PDF/Excel import, and the Flutter app itself.
 - Telugu strings are reviewed in code but should be checked by a native speaker
