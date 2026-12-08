@@ -23,7 +23,6 @@ export type NotifyFailureReason =
   | "not_found"
   | "no_student"
   | "no_teacher"
-  | "teacher_unlinked"
   | "send_failed";
 
 export interface NotifyResult {
@@ -57,11 +56,8 @@ export async function notifyEscalationTeacher(
     return { notified: false, reason: "no_teacher" };
   }
 
-  if (!teacher.telegramChatId) {
-    await auditNotify(escalation.institute_id, escalationId, false, "teacher_unlinked", teacher.id);
-    return { notified: false, teacherId: teacher.id, reason: "teacher_unlinked" };
-  }
-
+  // Teacher will see escalation in dashboard; no Telegram notification needed.
+  // We still call the channel for audit logging purposes.
   const result = await channel.sendToTeacher(
     teacher.id,
     messages.escalationForTeacher(escalation.student.name, escalation.question),

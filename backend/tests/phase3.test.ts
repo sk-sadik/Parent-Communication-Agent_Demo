@@ -52,7 +52,7 @@ async function resetFixtures(): Promise<void> {
 
   await prisma.teacher.createMany({
     data: [
-      { id: "p3-t1", institute_id: INST_B, name: "Phase Three Teacher", assigned_class: "5A", telegram_chat_id: CHAT_T },
+      { id: "p3-t1", institute_id: INST_B, name: "Phase Three Teacher", assigned_class: "5A", email: "teacher@test.edu", password_hash: "hash" },
     ],
   });
 

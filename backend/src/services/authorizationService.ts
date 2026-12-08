@@ -1,7 +1,8 @@
 // Central authorization service.
 //
 // Every future data access must go through this module: telegram chat_id ->
-// guardian/teacher -> allowed students or classes, always inside one institute.
+// guardian -> allowed students, always inside one institute.
+// Teachers use dashboard authentication (JWT), not Telegram.
 // Nothing here talks to Telegram, so it can be unit tested directly.
 
 import { prisma } from "../db/prisma.js";
@@ -79,17 +80,7 @@ export async function resolveActorByChatId(chatId: string): Promise<ResolvedActo
     };
   }
 
-  const teacher = await prisma.teacher.findUnique({ where: { telegram_chat_id: chatId } });
-  if (teacher) {
-    return {
-      kind: "teacher",
-      teacherId: teacher.id,
-      instituteId: teacher.institute_id,
-      name: teacher.name,
-      assignedClasses: [teacher.assigned_class],
-    };
-  }
-
+  // Teachers no longer use Telegram; they use the dashboard with JWT auth.
   return null;
 }
 
@@ -190,7 +181,7 @@ export async function requireClassAccess(chatId: string, className: string): Pro
   }
 }
 
-/** Pure class check for a teacher actor already resolved by chat id. */
+/** Pure class check for a teacher actor already resolved by JWT. */
 export function assertClassAccess(actor: ResolvedTeacher, className: string): void {
   if (!actor.assignedClasses.includes(className)) {
     throw new AuthorizationError("Teacher is not assigned to this class");
@@ -200,8 +191,7 @@ export function assertClassAccess(actor: ResolvedTeacher, className: string): vo
 export interface ClassTeacher {
   id: string;
   name: string;
-  assignedClass: string;
-  telegramChatId: string | null;
+  assignedClass: string | null;
 }
 
 /**
@@ -222,7 +212,6 @@ export async function getTeacherForClass(
     id: teacher.id,
     name: teacher.name,
     assignedClass: teacher.assigned_class,
-    telegramChatId: teacher.telegram_chat_id,
   };
 }
 
@@ -252,26 +241,20 @@ export async function getStudentsForClasses(
   }));
 }
 
-export interface TeacherCommandGuard {
-  ok: true;
-  teacher: ResolvedTeacher;
-}
-
-export interface TeacherCommandRefusal {
-  ok: false;
-  reason: "unknown_chat" | "not_teacher" | "no_class";
-}
-
 /**
- * Every teacher command starts here. A guardian, or a teacher without an
- * assigned class, gets a refusal instead of any class data.
+ * Create a ResolvedTeacher from JWT payload for dashboard routes.
  */
-export async function resolveTeacherCommand(
-  chatId: string,
-): Promise<TeacherCommandGuard | TeacherCommandRefusal> {
-  const actor = await resolveActorByChatId(chatId);
-  if (!actor) return { ok: false, reason: "unknown_chat" };
-  if (actor.kind !== "teacher") return { ok: false, reason: "not_teacher" };
-  if (actor.assignedClasses.length === 0) return { ok: false, reason: "no_class" };
-  return { ok: true, teacher: actor };
+export function createResolvedTeacherFromJwt(payload: {
+  teacherId: string;
+  instituteId: string;
+  name: string;
+  assignedClass?: string;
+}): ResolvedTeacher {
+  return {
+    kind: "teacher",
+    teacherId: payload.teacherId,
+    instituteId: payload.instituteId,
+    name: payload.name,
+    assignedClasses: payload.assignedClass ? [payload.assignedClass] : [],
+  };
 }

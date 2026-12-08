@@ -228,7 +228,8 @@ export async function seed(): Promise<void> {
         institute_id: INSTITUTE_ID,
         name: teacher.name,
         assigned_class: teacher.assigned_class,
-        telegram_chat_id: null,
+        email: `teacher-${teacher.id}@school.edu`,
+        password_hash: "dev-hash",
       },
     }),
   );
@@ -503,16 +504,16 @@ if (isDirectRun) {
     const linkedGuardians = await prisma.guardian.count({
       where: { telegram_chat_id: { not: null } },
     });
-    const linkedTeachers = await prisma.teacher.count({
-      where: { telegram_chat_id: { not: null } },
-    });
-    console.log(
-      `\nLinked Telegram chats: ${linkedGuardians} guardian(s), ${linkedTeachers} teacher(s).`,
-    );
-    if (linkedGuardians === 0 && linkedTeachers === 0) {
+    console.log(`\nLinked Telegram chats: ${linkedGuardians} guardian(s).`);
+    if (linkedGuardians === 0) {
       console.log("No Telegram links (expected after a fresh db:reset).");
     }
   } catch (error) {
+    console.error("Seed error:", error);
+    if (error instanceof Error) {
+      console.error("Error message:", error.message);
+      console.error("Error stack:", error.stack);
+    }
     // Never print the error object wholesale: it can contain connection details.
     console.error(`Seed failed: ${safeErrorForLog(error)}`);
     process.exitCode = 1;

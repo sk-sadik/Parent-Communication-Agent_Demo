@@ -5,8 +5,8 @@ import { setAiProvider } from "../src/ai/runtime.js";
 import { validateAnnouncementRewrite } from "../src/ai/announcementValidator.js";
 import {
   resolveActorByChatId,
-  resolveTeacherCommand,
   type ResolvedTeacher,
+  createResolvedTeacherFromJwt,
 } from "../src/services/authorizationService.js";
 import {
   approveAndDeliverAnnouncement,
@@ -56,14 +56,16 @@ async function resetFixtures(): Promise<void> {
         institute_id: INST,
         name: "Test Teacher A",
         assigned_class: ASSIGNED_CLASS,
-        telegram_chat_id: CHAT_TEACHER_A,
+        email: "teachera@test.edu",
+        password_hash: "hash",
       },
       {
         id: "tch-p5-b",
         institute_id: INST,
         name: "Test Teacher B",
         assigned_class: OTHER_CLASS,
-        telegram_chat_id: CHAT_TEACHER_B,
+        email: "teacherb@test.edu",
+        password_hash: "hash",
       },
     ],
   });
@@ -323,15 +325,12 @@ describe("announcement workflow", () => {
     expect(channel.guardianSends).toHaveLength(0);
   });
 
-  it("refuses teacher commands for a parent", async () => {
-    await expect(resolveTeacherCommand(CHAT_GUARDIAN_1)).resolves.toEqual({
-      ok: false,
-      reason: "not_teacher",
-    });
-    await expect(resolveTeacherCommand("p5-unknown-chat")).resolves.toEqual({
-      ok: false,
-      reason: "unknown_chat",
-    });
+  it("refuses teacher commands for a parent (dashboard auth)", async () => {
+    // Teachers now use dashboard authentication (JWT), not Telegram.
+    // A guardian's chat ID should not be recognized as a teacher.
+    const actor = await resolveActorByChatId(CHAT_GUARDIAN_1);
+    expect(actor?.kind).toBe("guardian");
+    expect(actor?.kind).not.toBe("teacher");
   });
 
   it("falls back to the teacher's original when the AI changes a date or number", async () => {

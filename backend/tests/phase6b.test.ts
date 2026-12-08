@@ -52,7 +52,8 @@ async function resetFixtures(): Promise<void> {
       institute_id: INST,
       name: "Test Teacher 6b",
       assigned_class: "5B",
-      telegram_chat_id: CHAT_TEACHER,
+      email: "teacher6b@test.edu",
+      password_hash: "hash",
     },
   });
 

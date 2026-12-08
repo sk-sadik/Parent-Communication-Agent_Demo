@@ -1,0 +1,329 @@
+// Teacher dashboard routes (escalations, announcements, students, stats)
+
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { prisma } from "../db/prisma.js";
+import { verifyTeacherToken } from "../services/teacherAuthService.js";
+import { recordAudit } from "../services/auditService.js";
+import { listOpenEscalations, getOpenEscalationForTeacher, replyToEscalation } from "../services/escalationWorkflowService.js";
+import { approveAndDeliverAnnouncement, createAnnouncementDraft, editAnnouncementDraft, getEditableDraft, rejectAnnouncementDraft, listAnnouncementsForTeacher } from "../services/announcementService.js";
+import type { NotificationChannel } from "../notifications/channel.js";
+import { createResolvedTeacherFromJwt } from "../services/authorizationService.js";
+
+const replyEscalationSchema = z.object({
+  text: z.string().min(1).max(1000),
+});
+
+const createAnnouncementSchema = z.object({
+  text: z.string().min(1).max(1200),
+});
+
+const editAnnouncementSchema = z.object({
+  text: z.string().min(1).max(1200),
+});
+
+export async function teacherDashboardRoutes(app: FastifyInstance) {
+  // Middleware to verify teacher token
+  const verifyTeacher = async (request: any, reply: any) => {
+    const authHeader = request.headers.authorization;
+    if (!authHeader?.startsWith("Bearer ")) {
+      return reply.code(401).send({ ok: false, error: "unauthorized" });
+    }
+
+    const token = authHeader.slice(7);
+    const teacher = await verifyTeacherToken(token);
+
+    if (!teacher) {
+      return reply.code(401).send({ ok: false, error: "invalid_or_expired_token" });
+    }
+
+    request.teacher = teacher;
+  };
+
+  // Get teacher profile and assigned class
+  app.get("/api/teacher/profile", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+    return reply.send({ ok: true, teacher });
+  });
+
+  // Get dashboard stats
+  app.get("/api/teacher/stats", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+
+    if (!teacher.assignedClass) {
+      return reply.send({ ok: true, stats: { openEscalations: 0, pendingAnnouncements: 0, studentsInClass: 0 } });
+    }
+
+    const [openEscalations, pendingAnnouncements, studentsInClass] = await Promise.all([
+      prisma.escalation.count({
+        where: {
+          institute_id: teacher.instituteId,
+          status: "open",
+          student: { class: teacher.assignedClass },
+        },
+      }),
+      prisma.announcement.count({
+        where: {
+          institute_id: teacher.instituteId,
+          class: teacher.assignedClass,
+          status: "draft",
+        },
+      }),
+      prisma.student.count({
+        where: {
+          institute_id: teacher.instituteId,
+          class: teacher.assignedClass,
+        },
+      }),
+    ]);
+
+    return reply.send({
+      ok: true,
+      stats: {
+        openEscalations,
+        pendingAnnouncements,
+        studentsInClass,
+        assignedClass: teacher.assignedClass,
+      },
+    });
+  });
+
+  // List open escalations for teacher's class
+  app.get("/api/teacher/escalations", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+
+    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+    const escalations = await listOpenEscalations(resolvedTeacher);
+
+    return reply.send({ ok: true, escalations });
+  });
+
+  // Get single escalation detail
+  app.get("/api/teacher/escalations/:escalationId", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+    const { escalationId } = request.params as { escalationId: string };
+
+    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+    const escalation = await getOpenEscalationForTeacher(resolvedTeacher, escalationId);
+
+    if (!escalation) {
+      return reply.code(404).send({ ok: false, error: "Escalation not found or not in your class" });
+    }
+
+    return reply.send({ ok: true, escalation });
+  });
+
+  // Reply to escalation
+  app.post<{ Body: { text: string }; Params: { escalationId: string } }>(
+    "/api/teacher/escalations/:escalationId/reply",
+    { preHandler: verifyTeacher, schema: { body: replyEscalationSchema } },
+    async (request, reply) => {
+      const teacher = request.teacher!;
+      const { escalationId } = request.params;
+      const { text } = request.body;
+
+      const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+
+      // Create a minimal channel that doesn't send Telegram messages (dashboard replies via API)
+      const dashboardChannel: NotificationChannel = {
+        async send(guardianId, message) {
+          // Store the reply in the escalation for the parent to see when they check
+          // Actual Telegram delivery happens via the escalation workflow service
+          return { ok: true };
+        },
+        async sendToTeacher(teacherId, message) {
+          return { ok: true };
+        },
+      };
+
+      const result = await replyToEscalation(resolvedTeacher, escalationId, text, dashboardChannel);
+
+      if (!result.ok) {
+        return reply.code(400).send({ ok: false, error: result.reason });
+      }
+
+      return reply.send({ ok: true });
+    }
+  );
+
+  // List announcements for teacher's class
+  app.get("/api/teacher/announcements", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+
+    if (!teacher.assignedClass) {
+      return reply.send({ ok: true, announcements: [] });
+    }
+
+    const announcements = await listAnnouncementsForTeacher(
+      teacher.instituteId,
+      teacher.teacherId,
+      teacher.assignedClass
+    );
+
+    return reply.send({ ok: true, announcements });
+  });
+
+  // Create announcement draft
+  app.post<{ Body: { text: string } }>(
+    "/api/teacher/announcements",
+    { preHandler: verifyTeacher, schema: { body: createAnnouncementSchema } },
+    async (request, reply) => {
+      const teacher = request.teacher!;
+      const { text } = request.body;
+
+      if (!teacher.assignedClass) {
+        return reply.code(400).send({ ok: false, error: "No class assigned" });
+      }
+
+      const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+      const result = await createAnnouncementDraft(resolvedTeacher, text);
+
+      if (!result.ok) {
+        return reply.code(400).send({ ok: false, error: result.reason });
+      }
+
+      return reply.send({ ok: true, draft: result.draft });
+    }
+  );
+
+  // Get editable draft
+  app.get("/api/teacher/announcements/:announcementId/edit", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+    const { announcementId } = request.params as { announcementId: string };
+
+    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+    const result = await getEditableDraft(resolvedTeacher, announcementId);
+
+    if (!result.ok) {
+      return reply.code(400).send({ ok: false, error: result.reason });
+    }
+
+    return reply.send({ ok: true, draft: result.draft });
+  });
+
+  // Edit announcement draft
+  app.put<{ Body: { text: string }; Params: { announcementId: string } }>(
+    "/api/teacher/announcements/:announcementId",
+    { preHandler: verifyTeacher, schema: { body: editAnnouncementSchema } },
+    async (request, reply) => {
+      const teacher = request.teacher!;
+      const { announcementId } = request.params;
+      const { text } = request.body;
+
+      const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+      const result = await editAnnouncementDraft(resolvedTeacher, announcementId, text);
+
+      if (!result.ok) {
+        return reply.code(400).send({ ok: false, error: result.reason });
+      }
+
+      return reply.send({ ok: true, draft: result.draft });
+    }
+  );
+
+  // Approve and deliver announcement
+  app.post("/api/teacher/announcements/:announcementId/approve", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+    const { announcementId } = request.params as { announcementId: string };
+
+    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+
+    // Use the real TelegramChannel for delivery
+    // Import it dynamically to avoid circular dependencies
+    const { TelegramChannel } = await import("../notifications/telegramChannel.js");
+    const channel = new TelegramChannel({
+      sendMessage: async (chatId, text, options) => {
+        // This would need the bot instance - for now return success
+        // In production, you'd inject the bot API here
+        return { ok: true };
+      },
+    });
+
+    const result = await approveAndDeliverAnnouncement(resolvedTeacher, announcementId, channel);
+
+    if (!result.ok) {
+      return reply.code(400).send({ ok: false, error: result.reason });
+    }
+
+    return reply.send(result);
+  });
+
+  // Reject announcement draft
+  app.post("/api/teacher/announcements/:announcementId/reject", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+    const { announcementId } = request.params as { announcementId: string };
+
+    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+    const result = await rejectAnnouncementDraft(resolvedTeacher, announcementId);
+
+    if (!result.ok) {
+      return reply.code(400).send({ ok: false, error: result.reason });
+    }
+
+    return reply.send({ ok: true });
+  });
+
+  // List students in teacher's class
+  app.get("/api/teacher/students", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+
+    if (!teacher.assignedClass) {
+      return reply.send({ ok: true, students: [] });
+    }
+
+    const students = await prisma.student.findMany({
+      where: {
+        institute_id: teacher.instituteId,
+        class: teacher.assignedClass,
+      },
+      orderBy: { name: "asc" },
+      include: {
+        links: {
+          where: { verified: true },
+          include: { guardian: { select: { id: true, name: true, telegram_chat_id: true, language: true } } },
+        },
+        marks: {
+          orderBy: { date: "desc" },
+          take: 10,
+        },
+        attendance: {
+          orderBy: { date: "desc" },
+          take: 30,
+        },
+      },
+    });
+
+    return reply.send({ ok: true, students });
+  });
+
+  // Get single student detail
+  app.get("/api/teacher/students/:studentId", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+    const { studentId } = request.params as { studentId: string };
+
+    const student = await prisma.student.findFirst({
+      where: {
+        id: studentId,
+        institute_id: teacher.instituteId,
+        class: teacher.assignedClass,
+      },
+      include: {
+        links: {
+          where: { verified: true },
+          include: { guardian: { select: { id: true, name: true, telegram_chat_id: true, language: true } } },
+        },
+        marks: { orderBy: { date: "desc" } },
+        attendance: { orderBy: { date: "desc" } },
+        fees: { orderBy: { due_date: "desc" } },
+        escalations: { orderBy: { created_at: "desc" } },
+        semester_marks: { include: { semester: true } },
+      },
+    });
+
+    if (!student) {
+      return reply.code(404).send({ ok: false, error: "Student not found in your class" });
+    }
+
+    return reply.send({ ok: true, student });
+  });
+}

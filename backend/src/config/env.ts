@@ -20,6 +20,8 @@ const envSchema = z.object({
   TELEGRAM_BOT_TOKEN: optionalString,
   GEMINI_API_KEY: optionalString,
   AI_MODEL: optionalString,
+  JWT_SECRET: optionalString,
+  JWT_EXPIRES_IN: z.coerce.number().int().positive().default(86400), // 24 hours
 });
 
 const parsed = envSchema.safeParse(process.env);

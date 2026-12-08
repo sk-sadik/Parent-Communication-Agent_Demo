@@ -66,10 +66,8 @@ export class TelegramChannel implements NotificationChannel {
     message: string,
     options?: SendOptions,
   ): Promise<SendResult> {
-    const teacher = await prisma.teacher.findUnique({
-      where: { id: teacherId },
-      select: { telegram_chat_id: true },
-    });
-    return this.sendToChat(teacher?.telegram_chat_id ?? null, message, options);
+    // Teachers now use the dashboard, not Telegram.
+    // This is a no-op that returns success so existing code doesn't break.
+    return { ok: true };
   }
 }

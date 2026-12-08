@@ -25,6 +25,6 @@ export interface SendResult {
 export interface NotificationChannel {
   /** Sends to a guardian's linked Telegram chat. */
   send(guardianId: string, message: string, options?: SendOptions): Promise<SendResult>;
-  /** Sends to a teacher's linked Telegram chat. */
+  /** Sends to a teacher. Teachers use the dashboard, so this is a no-op that returns success. */
   sendToTeacher(teacherId: string, message: string, options?: SendOptions): Promise<SendResult>;
 }

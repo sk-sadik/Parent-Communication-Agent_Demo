@@ -1,4 +1,4 @@
-// Prisma schema for the Parent Communication Agent demo.
+// Prisma schema for the Parent Communication Agent (Schools & Colleges).
 //
 // Prisma 7 note: connection strings are NOT declared here. The CLI
 // (migrations/introspection) reads DIRECT_URL from prisma.config.ts, and the
@@ -22,6 +22,13 @@ enum Language {
   te
 
   @@map("language")
+}
+
+enum InstituteType {
+  SCHOOL
+  COLLEGE
+
+  @@map("institute_type")
 }
 
 enum ActivationRole {
@@ -84,59 +91,107 @@ enum ConsentSource {
   @@map("consent_source")
 }
 
-model Institute {
-  id         String   @id
-  name       String
-  created_at DateTime @default(now()) @db.Timestamptz(3)
+enum ImportType {
+  attendance
+  marks
 
-  teachers      Teacher[]
-  students      Student[]
-  guardians     Guardian[]
-  links         GuardianStudentLink[]
-  codes         ActivationCode[]
-  attendance    Attendance[]
-  marks         Mark[]
-  announcements Announcement[]
-  fees          Fee[]
-  fee_reminders FeeReminder[]
-  escalations   Escalation[]
-  audit_logs    AuditLog[]
-  consent_records ConsentRecord[]
+  @@map("import_type")
+}
+
+enum ImportStatus {
+  pending
+  approved
+  rejected
+
+  @@map("import_status")
+}
+
+model Institute {
+  id         String        @id
+  name       String
+  type       InstituteType @default(SCHOOL)
+  created_at DateTime      @default(now()) @db.Timestamptz(3)
+
+  teachers           Teacher[]
+  students           Student[]
+  guardians          Guardian[]
+  links              GuardianStudentLink[]
+  codes              ActivationCode[]
+  attendance         Attendance[]
+  marks              Mark[]
+  announcements      Announcement[]
+  fees               Fee[]
+  fee_reminders      FeeReminder[]
+  escalations        Escalation[]
+  audit_logs         AuditLog[]
+  consent_records    ConsentRecord[]
+  semesters          Semester[]
+  import_batches     ImportBatch[]
+  teacher_sessions   TeacherSession[]
+  semester_marks     SemesterMark[]
 
   @@map("institute")
 }
 
 model Teacher {
-  id               String   @id
-  institute_id     String
-  name             String
-  assigned_class   String
-  telegram_chat_id String?  @unique
-  created_at       DateTime @default(now()) @db.Timestamptz(3)
+  id            String   @id
+  institute_id  String
+  name          String
+  assigned_class String?
+  email         String?  @unique
+  password_hash String?
+  created_at    DateTime @default(now()) @db.Timestamptz(3)
 
-  institute        Institute        @relation(fields: [institute_id], references: [id], onDelete: Cascade)
-  announcements    Announcement[]
-  activation_codes ActivationCode[]
+  institute              Institute         @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  announcements          Announcement[]
+  activation_codes       ActivationCode[]
+  sessions               TeacherSession[]
+  import_batches         ImportBatch[]
+  created_escalations    Escalation[] @relation("EscalationCreatedByTeacher")
+  replied_escalations    Escalation[] @relation("EscalationRepliedByTeacher")
+  assigned_escalations   Escalation[] @relation("EscalationAssignedTeacher")
 
   @@index([institute_id, assigned_class])
+  @@unique([institute_id, email])
   @@map("teacher")
 }
 
-model Student {
+model TeacherSession {
   id           String   @id
   institute_id String
-  name         String
-  class        String
-  roll_number  String
+  teacher_id   String
+  token        String   @unique
+  expires_at   DateTime @db.Timestamptz(3)
   created_at   DateTime @default(now()) @db.Timestamptz(3)
 
-  institute     Institute             @relation(fields: [institute_id], references: [id], onDelete: Cascade)
-  links         GuardianStudentLink[]
-  attendance    Attendance[]
-  marks         Mark[]
-  fees          Fee[]
-  fee_reminders FeeReminder[]
-  escalations   Escalation[]
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  teacher   Teacher   @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
+
+  @@index([institute_id, teacher_id])
+  @@index([expires_at])
+  @@map("teacher_session")
+}
+
+model Student {
+  id             String   @id
+  institute_id   String
+  name           String
+  class          String
+  roll_number    String
+  // College fields
+  current_cgpa   Decimal? @db.Decimal(3, 2)
+  total_credits  Int?
+  current_semester Int?
+  created_at     DateTime @default(now()) @db.Timestamptz(3)
+
+  institute       Institute             @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  links           GuardianStudentLink[]
+  attendance      Attendance[]
+  marks           Mark[]
+  fees            Fee[]
+  fee_reminders   FeeReminder[]
+  escalations     Escalation[]
+  semester_marks  SemesterMark[]
 
   @@unique([institute_id, class, roll_number])
   @@index([institute_id])
@@ -202,20 +257,43 @@ model ActivationCode {
   @@map("activation_code")
 }
 
+model Semester {
+  id           String   @id
+  institute_id String
+  name         String   // e.g., "Semester 1", "Semester 2"
+  number       Int
+  start_date   DateTime @db.Date
+  end_date     DateTime @db.Date
+  is_active    Boolean  @default(false)
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  marks     Mark[]
+  semester_marks SemesterMark[]
+
+  @@unique([institute_id, number])
+  @@index([institute_id, is_active])
+  @@map("semester")
+}
+
 model Attendance {
   id           String           @id
   institute_id String
   student_id   String
   date         DateTime         @db.Date
   status       AttendanceStatus
+  // For CSV import tracking
+  import_batch_id String?
   created_at   DateTime         @default(now()) @db.Timestamptz(3)
 
-  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
-  student   Student   @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  institute     Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  student       Student   @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  import_batch  ImportBatch? @relation(fields: [import_batch_id], references: [id], onDelete: SetNull)
 
   @@unique([student_id, date])
   @@index([institute_id, date])
   @@index([student_id, status])
+  @@index([import_batch_id])
   @@map("attendance")
 }
 
@@ -228,14 +306,42 @@ model Mark {
   score        Int
   max_score    Int
   date         DateTime @db.Date
+  credits      Int?     @default(0) // For CGPA calculation
+  grade        String?  // Letter grade for college
+  semester_id  String?  // For college semester-wise marks
+  import_batch_id String?
   created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute      Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  student        Student   @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  semester       Semester? @relation(fields: [semester_id], references: [id], onDelete: SetNull)
+  import_batch   ImportBatch? @relation(fields: [import_batch_id], references: [id], onDelete: SetNull)
+
+  @@unique([student_id, subject, test_name, semester_id])
+  @@index([institute_id, student_id, date])
+  @@index([semester_id])
+  @@index([import_batch_id])
+  @@map("marks")
+}
+
+// SemesterMark for CGPA calculation - stores computed semester GPA
+model SemesterMark {
+  id           String   @id
+  institute_id String
+  student_id   String
+  semester_id  String
+  sgpa         Decimal  @db.Decimal(3, 2)
+  total_credits Int
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+  updated_at   DateTime @default(now()) @db.Timestamptz(3) @updatedAt
 
   institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
   student   Student   @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  semester  Semester  @relation(fields: [semester_id], references: [id], onDelete: Cascade)
 
-  @@unique([student_id, subject, test_name])
-  @@index([institute_id, student_id, date])
-  @@map("marks")
+  @@unique([student_id, semester_id])
+  @@index([institute_id, student_id])
+  @@map("semester_mark")
 }
 
 model Announcement {
@@ -305,14 +411,24 @@ model Escalation {
   question      String
   status        EscalationStatus @default(open)
   teacher_reply String?
+  // Dashboard fields
+  assigned_teacher_id String?
+  viewed_at     DateTime?
+  replied_at    DateTime?
   created_at    DateTime         @default(now()) @db.Timestamptz(3)
 
   institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
   guardian  Guardian  @relation(fields: [guardian_id], references: [id], onDelete: Cascade)
   student   Student?  @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  assigned_teacher Teacher? @relation("EscalationAssignedTeacher", fields: [assigned_teacher_id], references: [id], onDelete: SetNull)
+  created_by_teacher Teacher? @relation("EscalationCreatedByTeacher", fields: [created_by_teacher_id], references: [id], onDelete: SetNull)
+  replied_by_teacher Teacher? @relation("EscalationRepliedByTeacher", fields: [replied_by_teacher_id], references: [id], onDelete: SetNull)
+  created_by_teacher_id String?
+  replied_by_teacher_id String?
 
   @@index([institute_id, status])
   @@index([student_id])
+  @@index([assigned_teacher_id])
   @@map("escalation")
 }
 
@@ -333,6 +449,45 @@ model ConsentRecord {
 
   @@index([institute_id, guardian_id, category, created_at])
   @@map("consent_record")
+}
+
+// CSV Import tracking
+model ImportBatch {
+  id           String       @id
+  institute_id String
+  teacher_id   String
+  type         ImportType
+  status       ImportStatus @default(pending)
+  file_name    String
+  row_count    Int
+  error_count  Int          @default(0)
+  created_at   DateTime     @default(now()) @db.Timestamptz(3)
+  approved_at  DateTime?
+  approved_by  String?
+
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  teacher   Teacher   @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
+  rows      ImportRow[]
+  attendance_records Attendance[]
+  mark_records Mark[]
+
+  @@index([institute_id, status])
+  @@index([teacher_id])
+  @@map("import_batch")
+}
+
+model ImportRow {
+  id           String   @id
+  batch_id     String
+  row_number   Int
+  data         Json
+  error        String?
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  batch ImportBatch @relation(fields: [batch_id], references: [id], onDelete: Cascade)
+
+  @@index([batch_id])
+  @@map("import_row")
 }
 
 // Append-only. Code must never update or delete rows in this table.

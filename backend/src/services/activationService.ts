@@ -28,7 +28,7 @@ export interface RedeemedTeacher {
   teacherId: string;
   instituteId: string;
   name: string;
-  assignedClass: string;
+  assignedClass: string | null;
 }
 
 export interface RedeemFailure {
@@ -65,13 +65,10 @@ export async function redeemActivationCode(input: RedeemInput): Promise<RedeemRe
 
   return prisma.$transaction(
     async (tx) => {
-      const [linkedGuardian, linkedTeacher] = await Promise.all([
-        tx.guardian.findUnique({ where: { telegram_chat_id: chatId }, select: { id: true } }),
-        tx.teacher.findUnique({ where: { telegram_chat_id: chatId }, select: { id: true } }),
-      ]);
+      const linkedGuardian = await tx.guardian.findUnique({ where: { telegram_chat_id: chatId }, select: { id: true } });
 
       // A chat can belong to exactly one person. Never relink silently.
-      if (linkedGuardian || linkedTeacher) {
+      if (linkedGuardian) {
         return { ok: false, reason: "already_linked" } as const;
       }
 
@@ -107,8 +104,9 @@ export async function redeemActivationCode(input: RedeemInput): Promise<RedeemRe
       const target =
         record.role === "guardian" ? record.guardian : record.teacher;
 
-      if (target?.telegram_chat_id && target.telegram_chat_id !== chatId) {
-        // The person already linked a different Telegram account; do not steal it.
+      // Only check telegram_chat_id for guardians (teachers use dashboard auth)
+      if (record.role === "guardian" && record.guardian?.telegram_chat_id && record.guardian.telegram_chat_id !== chatId) {
+        // The guardian already linked a different Telegram account; do not steal it.
         return { ok: false, reason: "target_already_linked" } as const;
       }
 
@@ -152,10 +150,9 @@ export async function redeemActivationCode(input: RedeemInput): Promise<RedeemRe
       }
 
       if (record.role === "teacher" && record.teacher) {
-        const teacher = await tx.teacher.update({
-          where: { id: record.teacher.id },
-          data: { telegram_chat_id: chatId },
-        });
+        // Teacher activation codes are now for dashboard access only.
+        // They don't link Telegram. Just mark code as used and return teacher info.
+        const teacher = record.teacher;
 
         await tx.auditLog.create({
           data: {

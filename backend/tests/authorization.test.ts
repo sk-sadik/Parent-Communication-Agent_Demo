@@ -47,8 +47,8 @@ async function resetFixtures(): Promise<void> {
 
   await prisma.teacher.createMany({
     data: [
-      { id: "tch-tb1", institute_id: INST_B, name: "Test Teacher B", assigned_class: "7B", telegram_chat_id: CHAT_T },
-      { id: "tch-tb2", institute_id: INST_B, name: "Test Teacher B2", assigned_class: "7B", telegram_chat_id: null },
+      { id: "tch-tb1", institute_id: INST_B, name: "Test Teacher B", assigned_class: "7B", email: "teacher1@test.edu", password_hash: "hash" },
+      { id: "tch-tb2", institute_id: INST_B, name: "Test Teacher B2", assigned_class: "7B", email: "teacher2@test.edu", password_hash: "hash" },
     ],
   });
 
@@ -212,8 +212,10 @@ describe("activation code redemption", () => {
     if (!result.ok || result.role !== "teacher") return;
     expect(result.assignedClass).toBe("7B");
 
+    // Teachers no longer link via Telegram; they use dashboard auth
     const teacher = await prisma.teacher.findUnique({ where: { id: "tch-tb2" } });
-    expect(teacher?.telegram_chat_id).toBe("test-chat-t2");
+    expect(teacher).toBeTruthy();
+    expect(teacher?.assigned_class).toBe("7B");
   });
 
   it("saves the guardian language and audits the change", async () => {

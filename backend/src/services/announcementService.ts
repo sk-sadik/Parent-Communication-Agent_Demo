@@ -327,3 +327,39 @@ export async function approveAndDeliverAnnouncement(
 
   return { ok: true, alreadyDelivered: false, sent, skippedUnlinked, skippedConsent, failed };
 }
+
+/**
+ * Lists all announcements for a teacher's class (draft, approved, rejected).
+ */
+export async function listAnnouncementsForTeacher(
+  instituteId: string,
+  teacherId: string,
+  className: string
+): Promise<Array<{
+  id: string;
+  class: string;
+  text: string;
+  status: "draft" | "approved" | "rejected";
+  createdAt: Date;
+  deliveredAt: Date | null;
+  usedAi: boolean;
+}>> {
+  const announcements = await prisma.announcement.findMany({
+    where: {
+      institute_id: instituteId,
+      class: className,
+      created_by_teacher_id: teacherId,
+    },
+    orderBy: { created_at: "desc" },
+  });
+
+  return announcements.map((a) => ({
+    id: a.id,
+    class: a.class,
+    text: a.text,
+    status: a.status,
+    createdAt: a.created_at,
+    deliveredAt: a.delivered_at,
+    usedAi: false, // Would need to track this separately
+  }));
+}

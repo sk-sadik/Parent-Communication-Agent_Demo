@@ -7,23 +7,8 @@ import { answerQuestion, answerQuestionForStudent } from "../services/answerServ
 import type { QuestionCategory } from "../services/classifier.js";
 import {
   resolveActorByChatId,
-  resolveTeacherCommand,
-  type ResolvedTeacher,
+  type ResolvedGuardian,
 } from "../services/authorizationService.js";
-import {
-  approveAndDeliverAnnouncement,
-  createAnnouncementDraft,
-  editAnnouncementDraft,
-  getEditableDraft,
-  rejectAnnouncementDraft,
-} from "../services/announcementService.js";
-import {
-  getOpenEscalationForTeacher,
-  listOpenEscalations,
-  notifyEscalationTeacher,
-  replyToEscalation,
-} from "../services/escalationWorkflowService.js";
-import { triggerFeeReminders } from "../services/feeReminderService.js";
 import {
   CONSENT_CATEGORIES,
   getConsentState,
@@ -43,8 +28,6 @@ export interface CreateBotOptions {
 }
 
 type PendingInput =
-  | { kind: "announcement" }
-  | { kind: "announcement_edit"; announcementId: string }
   | { kind: "escalation_reply"; escalationId: string; studentName: string };
 
 interface BotDeps {
@@ -60,7 +43,6 @@ function chatIdOf(ctx: Context): string | null {
 }
 
 /**
- * Teachers have no saved language, so their Telegram app language decides.
  * Guardians always use their saved language instead of this helper.
  */
 function preferredLanguage(ctx: Context, fallback: Language = "en"): Language {
@@ -74,15 +56,6 @@ const PARENT_COMMANDS = [
   { command: "privacy", description: "How your data is used" },
   { command: "consent", description: "Review or give your permission" },
   { command: "withdraw", description: "Withdraw your permission" },
-] as const;
-
-const TEACHER_COMMANDS = [
-  { command: "start", description: "Link your teacher account" },
-  { command: "help", description: "Teacher commands" },
-  { command: "announce", description: "Create a class announcement" },
-  { command: "escalations", description: "Open questions from parents" },
-  { command: "trigger_fee_reminder", description: "Send fee reminders" },
-  { command: "cancel", description: "Cancel the current message" },
 ] as const;
 
 function languageKeyboard(): InlineKeyboard {
@@ -110,17 +83,11 @@ async function resolveGuardian(
     return null;
   }
   if (actor.kind === "teacher") {
-    await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
+    // Teachers should use the dashboard, not Telegram
+    await ctx.reply("Teachers should use the web dashboard. Please log in at the dashboard URL.");
     return null;
   }
   return actor;
-}
-
-function draftKeyboard(announcementId: string): InlineKeyboard {
-  return new InlineKeyboard()
-    .text("Approve", `ann:approve:${announcementId}`)
-    .text("Edit", `ann:edit:${announcementId}`)
-    .text("Reject", `ann:reject:${announcementId}`);
 }
 
 async function answerCallback(ctx: Context): Promise<void> {
@@ -158,7 +125,7 @@ async function safely(
 }
 
 /**
- * Sets the default parent menu and a per-chat teacher menu for linked teachers.
+ * Sets the default parent menu.
  * Errors are logged and ignored: a missing menu must never stop the bot.
  */
 export async function syncCommandMenu(bot: Bot, logger: FastifyBaseLogger): Promise<void> {
@@ -167,81 +134,6 @@ export async function syncCommandMenu(bot: Bot, logger: FastifyBaseLogger): Prom
   } catch (error) {
     logger.warn(`Could not set the default command menu: ${safeErrorForLog(error)}`);
   }
-
-  let teachers: { telegram_chat_id: string | null }[];
-  try {
-    teachers = await withDbRetry(() =>
-      prisma.teacher.findMany({
-        where: { telegram_chat_id: { not: null } },
-        select: { telegram_chat_id: true },
-      }),
-    );
-  } catch (error) {
-    logger.warn(`Could not load teacher chats for the command menu: ${safeErrorForLog(error)}`);
-    return;
-  }
-
-  for (const teacher of teachers) {
-    const chatId = Number(teacher.telegram_chat_id);
-    if (!Number.isFinite(chatId)) continue;
-    try {
-      await bot.api.setMyCommands([...TEACHER_COMMANDS], {
-        scope: { type: "chat", chat_id: chatId },
-      });
-    } catch (error) {
-      logger.warn(`Could not set a teacher command menu: ${safeErrorForLog(error)}`);
-    }
-  }
-}
-
-/** Called right after a teacher links, so the menu appears without a restart. */
-async function setTeacherMenu(ctx: Context, chatId: string): Promise<void> {
-  const numericChatId = Number(chatId);
-  if (!Number.isFinite(numericChatId)) return;
-  try {
-    await ctx.api.setMyCommands([...TEACHER_COMMANDS], {
-      scope: { type: "chat", chat_id: numericChatId },
-    });
-  } catch {
-    // The menu is a convenience only.
-  }
-}
-
-async function sendDraftCard(
-  ctx: Context,
-  draft: { id: string; class: string; text: string; usedAi: boolean },
-): Promise<void> {
-  await ctx.reply(messages.announceDraft(draft.class, draft.text, draft.usedAi), {
-    reply_markup: draftKeyboard(draft.id),
-  });
-}
-
-/**
- * Teacher-command guard. Guardians get a polite refusal, unknown chats get the
- * linking instructions, and a teacher without a class is told to contact the
- * school. Never returns a teacher for a parent.
- */
-async function requireTeacher(ctx: Context, deps: BotDeps): Promise<ResolvedTeacher | null> {
-  const chatId = chatIdOf(ctx);
-  if (!chatId) return null;
-
-  const guard = await resolveTeacherCommand(chatId);
-  if (guard.ok) return guard.teacher;
-
-  if (guard.reason === "unknown_chat") {
-    await ctx.reply(messages.unknownChat());
-    return null;
-  }
-
-  if (guard.reason === "not_teacher") {
-    const actor = await resolveActorByChatId(chatId);
-    const language: Language = actor?.kind === "guardian" ? actor.language : "en";
-    await ctx.reply(messages.teacherOnly(language));
-    return null;
-  }
-
-  await ctx.reply(messages.teacherNoClass());
-  return null;
 }
 
 async function handleStart(ctx: Context, deps: BotDeps): Promise<void> {
@@ -261,10 +153,6 @@ async function handleStart(ctx: Context, deps: BotDeps): Promise<void> {
         await ctx.reply(messages.languagePrompt(actor.name), {
           reply_markup: languageKeyboard(),
         });
-        return;
-      }
-      if (actor?.kind === "teacher") {
-        await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
         return;
       }
       await ctx.reply(messages.needCode());
@@ -295,9 +183,11 @@ async function handleStart(ctx: Context, deps: BotDeps): Promise<void> {
       return;
     }
 
-    deps.logger.info("Teacher linked through an activation code");
-    await setTeacherMenu(ctx, chatId);
-    await ctx.reply(messages.teacherLinked(result.name, result.assignedClass, preferredLanguage(ctx)));
+    // Teacher linking - inform them to use dashboard
+    deps.logger.info("Teacher attempted to link via Telegram");
+    await ctx.reply(
+      "Teacher accounts are managed via the web dashboard. Please contact your institute admin for dashboard access."
+    );
   });
 }
 
@@ -345,7 +235,7 @@ async function handleLanguageCommand(ctx: Context, deps: BotDeps): Promise<void>
       return;
     }
     if (actor.kind === "teacher") {
-      await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
+      await ctx.reply("Teachers should use the web dashboard.");
       return;
     }
 
@@ -371,7 +261,7 @@ async function handleHelp(ctx: Context, deps: BotDeps): Promise<void> {
       return;
     }
 
-    await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
+    await ctx.reply("Teachers should use the web dashboard for announcements, escalations, and CSV uploads.");
   });
 }
 
@@ -446,222 +336,6 @@ async function handleConsentChoice(
   });
 }
 
-async function handleAnnounce(ctx: Context, deps: BotDeps): Promise<void> {
-  await safely(ctx, deps.logger, async () => {
-    const teacher = await requireTeacher(ctx, deps);
-    if (!teacher) return;
-
-    const chatId = chatIdOf(ctx);
-    if (!chatId) return;
-
-    const text = typeof ctx.match === "string" ? ctx.match.trim() : "";
-
-    if (!text) {
-      deps.pending.set(chatId, { kind: "announcement" });
-      await ctx.reply(messages.announcePrompt());
-      return;
-    }
-
-    const result = await createAnnouncementDraft(teacher, text);
-    if (!result.ok) {
-      await ctx.reply(result.reason === "empty" ? messages.announceEmpty() : messages.teacherNoClass());
-      return;
-    }
-
-    await sendDraftCard(ctx, result.draft);
-  });
-}
-
-async function handleEscalations(ctx: Context, deps: BotDeps): Promise<void> {
-  await safely(ctx, deps.logger, async () => {
-    const teacher = await requireTeacher(ctx, deps);
-    if (!teacher) return;
-
-    const rows = await listOpenEscalations(teacher);
-    const className = teacher.assignedClasses[0] ?? "";
-    const keyboard = new InlineKeyboard();
-    rows.forEach((row, index) => {
-      keyboard.text(`Reply ${index + 1}`, `esc:reply:${row.id}`).row();
-    });
-
-    await ctx.reply(messages.escalationList(className, rows, preferredLanguage(ctx)), {
-      ...(rows.length > 0 ? { reply_markup: keyboard } : {}),
-    });
-  });
-}
-
-async function handleFeeReminder(ctx: Context, deps: BotDeps): Promise<void> {
-  await safely(ctx, deps.logger, async () => {
-    const teacher = await requireTeacher(ctx, deps);
-    if (!teacher) return;
-
-    const report = await triggerFeeReminders(teacher, deps.channel);
-    await ctx.reply(messages.feeReminderReport(report));
-  });
-}
-
-async function handleCancel(ctx: Context, deps: BotDeps): Promise<void> {
-  await safely(ctx, deps.logger, async () => {
-    const chatId = chatIdOf(ctx);
-    if (!chatId) return;
-
-    const actor = await resolveActorByChatId(chatId);
-    if (!actor) {
-      await ctx.reply(messages.unknownChat());
-      return;
-    }
-
-    // A parent may send /cancel too; answer safely instead of showing the
-    // teacher command list.
-    deps.pending.delete(chatId);
-    await ctx.reply(messages.cancelled());
-  });
-}
-
-async function handleAnnouncementCallback(
-  ctx: Context,
-  deps: BotDeps,
-  action: string,
-  announcementId: string,
-): Promise<void> {
-  await safely(ctx, deps.logger, async () => {
-    await answerCallback(ctx);
-
-    const teacher = await requireTeacher(ctx, deps);
-    if (!teacher) return;
-
-    if (action === "approve") {
-      const result = await approveAndDeliverAnnouncement(teacher, announcementId, deps.channel);
-      if (!result.ok) {
-        await ctx.reply(
-          result.reason === "rejected"
-            ? messages.announceRejectedReminder()
-            : messages.announceNotDraft(),
-        );
-        return;
-      }
-      await ctx.reply(messages.announceDeliveryReport(result));
-      return;
-    }
-
-    if (action === "edit") {
-      const editable = await getEditableDraft(teacher, announcementId);
-      if (!editable.ok) {
-        await ctx.reply(messages.announceNotDraft());
-        return;
-      }
-
-      const chatId = chatIdOf(ctx);
-      if (!chatId) return;
-      deps.pending.set(chatId, { kind: "announcement_edit", announcementId });
-      await ctx.reply(messages.announceEditPrompt());
-      return;
-    }
-
-    const rejected = await rejectAnnouncementDraft(teacher, announcementId);
-    if (!rejected.ok) {
-      await ctx.reply(messages.announceNotDraft());
-      return;
-    }
-    await ctx.reply(messages.announceRejected());
-  });
-}
-
-async function handleEscalationReplyCallback(
-  ctx: Context,
-  deps: BotDeps,
-  escalationId: string,
-): Promise<void> {
-  await safely(ctx, deps.logger, async () => {
-    await answerCallback(ctx);
-
-    const teacher = await requireTeacher(ctx, deps);
-    if (!teacher) return;
-
-    const entry = await getOpenEscalationForTeacher(teacher, escalationId);
-    if (!entry) {
-      await ctx.reply(messages.escalationUnavailable());
-      return;
-    }
-
-    const chatId = chatIdOf(ctx);
-    if (!chatId) return;
-    deps.pending.set(chatId, {
-      kind: "escalation_reply",
-      escalationId,
-      studentName: entry.studentName,
-    });
-    await ctx.reply(messages.escalationReplyPrompt(entry.studentName, entry.question));
-  });
-}
-
-async function handlePendingInput(
-  ctx: Context,
-  deps: BotDeps,
-  teacher: ResolvedTeacher,
-  pending: PendingInput,
-  text: string,
-): Promise<void> {
-  const chatId = chatIdOf(ctx);
-  if (!chatId) return;
-
-  deps.pending.delete(chatId);
-
-  if (pending.kind === "announcement") {
-    const result = await createAnnouncementDraft(teacher, text);
-    if (!result.ok) {
-      await ctx.reply(result.reason === "empty" ? messages.announceEmpty() : messages.teacherNoClass());
-      return;
-    }
-    await sendDraftCard(ctx, result.draft);
-    return;
-  }
-
-  if (pending.kind === "announcement_edit") {
-    const result = await editAnnouncementDraft(teacher, pending.announcementId, text);
-    if (!result.ok) {
-      await ctx.reply(
-        result.reason === "empty" ? messages.announceEmpty() : messages.announceNotDraft(),
-      );
-      return;
-    }
-    await sendDraftCard(ctx, result.draft);
-    return;
-  }
-
-  const result = await replyToEscalation(
-    teacher,
-    pending.escalationId,
-    text,
-    deps.channel,
-  );
-
-  if (result.ok) {
-    await ctx.reply(messages.escalationReplySent());
-    return;
-  }
-
-  switch (result.reason) {
-    case "empty":
-      await ctx.reply(messages.escalationReplyEmpty());
-      break;
-    case "closed":
-      await ctx.reply(messages.escalationReplyClosed());
-      break;
-    case "wrong_class":
-      await ctx.reply(messages.escalationReplyWrongClass());
-      break;
-    case "consent_withdrawn":
-      await ctx.reply(messages.escalationReplyConsent(preferredLanguage(ctx)));
-      break;
-    case "delivery_failed":
-      await ctx.reply(messages.escalationReplyFailed("Telegram delivery failed"));
-      break;
-    default:
-      await ctx.reply(messages.escalationNotFound());
-  }
-}
-
 async function handleOtherMessage(ctx: Context, deps: BotDeps): Promise<void> {
   await safely(ctx, deps.logger, async () => {
     const chatId = chatIdOf(ctx);
@@ -679,24 +353,7 @@ async function handleOtherMessage(ctx: Context, deps: BotDeps): Promise<void> {
     const question = ctx.message?.text ?? "";
 
     if (actor.kind === "teacher") {
-      const pending = deps.pending.get(chatId);
-      if (pending) {
-        const text = question.trim();
-        if (!text) {
-          await ctx.reply(
-            pending.kind === "escalation_reply"
-              ? messages.escalationReplyEmpty()
-              : pending.kind === "announcement_edit"
-                ? messages.announceEditPrompt()
-                : messages.announcePrompt(),
-          );
-          return;
-        }
-        await handlePendingInput(ctx, deps, actor, pending, text);
-        return;
-      }
-
-      await ctx.reply(messages.teacherHelp(preferredLanguage(ctx)));
+      await ctx.reply("Teachers should use the web dashboard for all teacher functions.");
       return;
     }
 
@@ -719,13 +376,9 @@ async function handleOtherMessage(ctx: Context, deps: BotDeps): Promise<void> {
     const result = await answerQuestion(chatId, question);
 
     if (result.kind === "escalated" && result.escalationId) {
-      // The teacher is notified once, right after the escalation is created.
-      const notified = await notifyEscalationTeacher(result.escalationId, deps.channel);
-      if (!notified.notified) {
-        deps.logger.warn(
-          `Escalation teacher notification skipped: ${notified.reason ?? "unknown"}`,
-        );
-      }
+      // Escalation is created - teacher will see it in dashboard
+      // We don't notify via Telegram anymore; dashboard handles it
+      deps.logger.info(`Question escalated to dashboard: ${result.escalationId}`);
     }
 
     if (result.kind === "consent_required") {
@@ -748,8 +401,6 @@ async function handleOtherMessage(ctx: Context, deps: BotDeps): Promise<void> {
 }
 
 const ASK_PATTERN = /^ask:(attendance|marks|progress|fees|announcements):([A-Za-z0-9_-]+)$/;
-const ANNOUNCEMENT_PATTERN = /^ann:(approve|edit|reject):([A-Za-z0-9-]+)$/;
-const ESCALATION_REPLY_PATTERN = /^esc:reply:([A-Za-z0-9-]+)$/;
 const CONSENT_PATTERN = /^consent:(grant|decline):(activation|command)$/;
 
 async function handleChildChoice(ctx: Context, deps: BotDeps): Promise<void> {
@@ -806,10 +457,6 @@ export function createBot({ token, logger }: CreateBotOptions): Bot {
   bot.command("privacy", (ctx) => handlePrivacyCommand(ctx, deps));
   bot.command("consent", (ctx) => handleConsentCommand(ctx, deps));
   bot.command("withdraw", (ctx) => handleWithdrawCommand(ctx, deps));
-  bot.command("announce", (ctx) => handleAnnounce(ctx, deps));
-  bot.command("escalations", (ctx) => handleEscalations(ctx, deps));
-  bot.command("trigger_fee_reminder", (ctx) => handleFeeReminder(ctx, deps));
-  bot.command("cancel", (ctx) => handleCancel(ctx, deps));
   bot.callbackQuery(/^lang:(en|te)$/, (ctx) => handleLanguageChoice(ctx, deps));
   bot.callbackQuery(CONSENT_PATTERN, (ctx) => {
     const match = Array.isArray(ctx.match) ? ctx.match : [];
@@ -818,16 +465,6 @@ export function createBot({ token, logger }: CreateBotOptions): Bot {
     return handleConsentChoice(ctx, deps, action, source);
   });
   bot.callbackQuery(ASK_PATTERN, (ctx) => handleChildChoice(ctx, deps));
-  bot.callbackQuery(ANNOUNCEMENT_PATTERN, (ctx) => {
-    const match = Array.isArray(ctx.match) ? ctx.match : [];
-    const action = match[1] ?? "";
-    const announcementId = match[2] ?? "";
-    return handleAnnouncementCallback(ctx, deps, action, announcementId);
-  });
-  bot.callbackQuery(ESCALATION_REPLY_PATTERN, (ctx) => {
-    const match = Array.isArray(ctx.match) ? ctx.match : [];
-    return handleEscalationReplyCallback(ctx, deps, match[1] ?? "");
-  });
   bot.on("message", (ctx) => handleOtherMessage(ctx, deps));
 
   return bot;
