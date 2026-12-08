@@ -1,13 +1,20 @@
 import { Outlet, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { LayoutDashboard, AlertTriangle, Megaphone, Users, Upload, LogOut, BookOpen } from "lucide-react";
+import { LayoutDashboard, AlertTriangle, Megaphone, Users, Upload, LogOut } from "lucide-react";
 
-const navigation = [
-  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Escalations", href: "/escalations", icon: AlertTriangle, badge: null },
-  { name: "Announcements", href: "/announcements", icon: Megaphone },
-  { name: "Students", href: "/students", icon: Users },
-  { name: "CSV Imports", href: "/imports", icon: Upload },
+interface NavItem {
+  name: string;
+  href: string;
+  icon: React.ReactNode;
+  badge?: string | null;
+}
+
+const navigation: NavItem[] = [
+  { name: "Dashboard", href: "/dashboard", icon: <LayoutDashboard /> },
+  { name: "Escalations", href: "/escalations", icon: <AlertTriangle />, badge: null },
+  { name: "Announcements", href: "/announcements", icon: <Megaphone />, badge: null },
+  { name: "Students", href: "/students", icon: <Users />, badge: null },
+  { name: "CSV Imports", href: "/imports", icon: <Upload />, badge: null },
 ];
 
 export function Layout() {
@@ -43,7 +50,7 @@ export function Layout() {
                       : "text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700/50"
                   }`
               }>
-                <item.icon className="w-5 h-5 mr-3" aria-hidden="true" />
+                <span className="w-5 h-5 mr-3" aria-hidden="true">{item.icon}</span>
                 {item.name}
                 {item.badge && (
                   <span className="ml-auto px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-800 rounded-full dark:bg-blue-900/30 dark:text-blue-400">

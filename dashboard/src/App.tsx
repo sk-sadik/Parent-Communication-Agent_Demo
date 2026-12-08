@@ -49,23 +49,14 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
-      <Route
-        path="/*"
-        element={
-          <ProtectedRoute>
-            <Layout>
-              <Routes>
-                <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/escalations" element={<Escalations />} />
-                <Route path="/announcements" element={<Announcements />} />
-                <Route path="/students" element={<Students />} />
-                <Route path="/imports" element={<Imports />} />
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              </Routes>
-            </Layout>
-          </ProtectedRoute>
-        }
-      />
+      <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/escalations" element={<Escalations />} />
+        <Route path="/announcements" element={<Announcements />} />
+        <Route path="/students" element={<Students />} />
+        <Route path="/imports" element={<Imports />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      </Route>
     </Routes>
   );
 }

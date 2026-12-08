@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { AlertTriangle, Mail, User, Clock, Send, X, } from "lucide-react";
+import { AlertTriangle, User, Clock, Send, XCircle } from "lucide-react";
 
 interface Escalation {
   id: string;
@@ -19,7 +19,8 @@ interface EscalationDetail extends Escalation {
 export function Escalations() {
   const [escalations, setEscalations] = useState<Escalation[]>([]);
   const [selectedEscalation, setSelectedEscalation] = useState<EscalationDetail | null>(null);
-  const [replyText,  const [loading, setLoading] = useState(true);
+  const [replyText, setReplyText] = useState("");
+  const [loading, setLoading] = useState(true);
   const [replying, setReplying] = useState(false);
 
   useEffect(() => {

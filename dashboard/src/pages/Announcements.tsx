@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api } from "../lib/api";
-import { Megaphone, Plus, Edit, Trash2, Save, X, Send, Clock, CheckCircle, XCircle } from "lucide-react";
+import { Megaphone, Plus, Edit, Trash2, Save, X, CheckCircle, XCircle } from "lucide-react";
 
 const announcementSchema = z.object({
   text: z.string().min(1, "Announcement text is required").max(1200, "Maximum 1200 characters"),
@@ -27,6 +27,7 @@ export function Announcements() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const textAreaRef = useRef<HTMLTextAreaElement>(null);
 
   const {
     register,
@@ -177,6 +178,7 @@ export function Announcements() {
                 </label>
                 <textarea
                   id="text"
+                  ref={textAreaRef}
                   {...register("text")}
                   rows={6}
                   className="input"
@@ -184,7 +186,7 @@ export function Announcements() {
                   maxLength={1200}
                 />
                 <p className="text-right text-sm text-gray-500 dark:text-gray-400">
-                  {errors.text?.message || `${1200 - (document.getElementById("text")?.value?.length || 0)} characters remaining`}
+                  {errors.text?.message || `${1200 - (textAreaRef.current?.value?.length || 0)} characters remaining`}
                 </p>
                 {errors.text && (
                   <p className="text-sm text-red-600 dark:text-red-400">{errors.text.message}</p>

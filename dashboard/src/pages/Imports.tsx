@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api } from "../lib/api";
-import { Upload, FileText, CheckCircle, XCircle, Clock, AlertCircle, Trash2, Eye, Save, X } from "lucide-react";
+import { Upload, FileText, CheckCircle, XCircle, Clock, Eye } from "lucide-react";
 
 const uploadSchema = z.object({
   type: z.enum(["attendance", "marks"]),
@@ -26,6 +26,7 @@ interface ImportPreview {
   batchId: string;
   fileName: string;
   type: "attendance" | "marks";
+  status: "pending" | "approved" | "rejected";
   totalRows: number;
   validRows: number;
   errorRows: number;
@@ -51,8 +52,7 @@ export function Imports() {
     register,
     handleSubmit,
     reset,
-    setValue,
-    formState: { errors },
+    watch,
   } = useForm<UploadForm>({
     resolver: zodResolver(uploadSchema),
     defaultValues: { type: "attendance" },
@@ -99,36 +99,6 @@ export function Imports() {
     } finally {
       setUploading(false);
     }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("type", watch("type"));
-      // We'll handle the actual upload in onSubmit
-    }
-  };
-
-  const { watch } = useForm<UploadForm>({
-    resolver: zodResolver(uploadSchema),
-    defaultValues: { type: "attendance" },
-  });
-
-  // Re-create the form with watch
-  const {
-    register: registerUpload,
-    handleSubmit: handleUploadSubmit,
-    watch,
-    reset: resetUpload,
-  } = useForm<UploadForm>({
-    resolver: zodResolver(uploadSchema),
-    defaultValues: { type: "attendance" },
-  });
-
-  const onUploadSubmit = async (data: UploadForm) => {
-    // This will be triggered by the form submit
   };
 
   const handleApprove = async (batchId: string) => {
@@ -223,7 +193,7 @@ export function Imports() {
           </p>
         </div>
         <button
-          onClick={() => { setShowUpload(true); resetUpload(); }}
+          onClick={() => { setShowUpload(true); reset(); }}
           className="btn-primary flex items-center gap-2"
         >
           <Upload className="w-5 h-5" />
@@ -245,8 +215,8 @@ export function Imports() {
               </button>
             </div>
 
-            <form onSubmit={handleUploadSubmit((data, event) => {
-              const file = (event.target as HTMLFormElement).file?.files?.[0];
+            <form onSubmit={handleSubmit((data) => {
+              const file = (document.getElementById("csv-file") as HTMLInputElement)?.files?.[0];
               if (!file) {
                 alert("Please select a file");
                 return;
@@ -263,7 +233,7 @@ export function Imports() {
                   }`}>
                     <input
                       type="radio"
-                      {...registerUpload("type")}
+                      {...register("type")}
                       value="attendance"
                       className="sr-only"
                     />
@@ -279,7 +249,7 @@ export function Imports() {
                   }`}>
                     <input
                       type="radio"
-                      {...registerUpload("type")}
+                      {...register("type")}
                       value="marks"
                       className="sr-only"
                     />
@@ -296,7 +266,7 @@ export function Imports() {
                 <input
                   type="file"
                   name="file"
-                  id="file"
+                  id="csv-file"
                   accept=".csv,.xlsx,.xls"
                   required
                   className="input"
@@ -415,47 +385,49 @@ export function Imports() {
             </div>
 
             <div className="p-6 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-3">
-              {preview.status === "pending" && (
-                <>
-                  <button
-                    onClick={() => handleReject(preview.batchId)}
-                    disabled={processing}
-                    className="btn-danger"
-                  >
-                    <XCircle className="w-5 h-5 mr-2" />
-                    Reject
-                  </button>
-                  <button
-                    onClick={() => handleApprove(preview.batchId)}
-                    disabled={processing || preview.validRows === 0}
-                    className="btn-success"
-                  >
-                    {processing ? (
-                      <span className="flex items-center gap-2">
-                        <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                        </svg>
-                        Processing...
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-2"><CheckCircle className="w-5 h-5" /> Approve & Import</span>
-                    )}
-                  </button>
-                </>
-              }}
-              {preview.status === "approved" && (
-                <span className="flex items-center gap-2 text-green-600 dark:text-green-400">
-                  <CheckCircle className="w-5 h-5" />
-                  Approved - {preview.validRows} rows imported
-                </span>
-              )}
-              {preview.status === "rejected" && (
-                <span className="flex items-center gap-2 text-red-600 dark:text-red-400">
-                  <XCircle className="w-5 h-5" />
-                  Rejected
-                </span>
-              )}
+              <>
+                {preview.status === "pending" && (
+                  <>
+                    <button
+                      onClick={() => handleReject(preview.batchId)}
+                      disabled={processing}
+                      className="btn-danger"
+                    >
+                      <XCircle className="w-5 h-5 mr-2" />
+                      Reject
+                    </button>
+                    <button
+                      onClick={() => handleApprove(preview.batchId)}
+                      disabled={processing || preview.validRows === 0}
+                      className="btn-success"
+                    >
+                      {processing ? (
+                        <span className="flex items-center gap-2">
+                          <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                          </svg>
+                          Processing...
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-2"><CheckCircle className="w-5 h-5" /> Approve & Import</span>
+                      )}
+                    </button>
+                  </>
+                )}
+                {preview.status === "approved" && (
+                  <span className="flex items-center gap-2 text-green-600 dark:text-green-400">
+                    <CheckCircle className="w-5 h-5" />
+                    Approved - {preview.validRows} rows imported
+                  </span>
+                )}
+                {preview.status === "rejected" && (
+                  <span className="flex items-center gap-2 text-red-600 dark:text-red-400">
+                    <XCircle className="w-5 h-5" />
+                    Rejected
+                  </span>
+                )}
+              </>
             </div>
           </div>
         </div>
@@ -469,7 +441,7 @@ export function Imports() {
             <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">No imports yet</h3>
             <p className="text-gray-500 dark:text-gray-400 mb-6">Upload your first CSV file to get started</p>
             <button
-              onClick={() => { setShowUpload(true); resetUpload(); }}
+              onClick={() => { setShowUpload(true); reset(); }}
               className="btn-primary"
             >
               <Upload className="w-5 h-5 mr-2" />

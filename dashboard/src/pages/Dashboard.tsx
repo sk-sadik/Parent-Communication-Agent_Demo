@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { AlertTriangle, Megaphone, Users, Upload, Clock, CheckCircle, XCircle } from "lucide-react";
+import { AlertTriangle, Megaphone, Users, Upload, Clock } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
 interface Stats {
@@ -170,7 +170,7 @@ export function Dashboard() {
               </div>
             </div>
           </NavLink>
-        )}
+        ))}
       </div>
 
       {/* Recent Activity */}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { Users, BookOpen, Calendar, Award, AlertTriangle, Eye } from "lucide-react";
+import { Users, Eye } from "lucide-react";
 
 interface Student {
   id: string;
