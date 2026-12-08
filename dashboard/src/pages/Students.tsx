@@ -357,10 +357,10 @@ export function Students() {
                         <tr key={att.id}>
                           <td>{new Date(att.date).toLocaleDateString()}</td>
                           <td>
-                            <span className={`badge ${
-                              att.status === "present" ? "badge-green" :
-                              att.status === "late" ? "badge-yellow" :
-                              "badge-red"
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                              att.status === "present" ? "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400" :
+                              att.status === "late" ? "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400" :
+                              "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400"
                             }`}>
                               {att.status.charAt(0).toUpperCase() + att.status.slice(1)}
                             </span>
@@ -395,7 +395,7 @@ export function Students() {
                           <td>₹{Number(fee.amount).toLocaleString()}</td>
                           <td>{new Date(fee.due_date).toLocaleDateString()}</td>
                           <td>
-                            <span className={`badge ${fee.paid ? "badge-green" : "badge-red"}`}>
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${fee.paid ? "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400" : "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400"}`}>
                               {fee.paid ? "Paid" : "Unpaid"}
                             </span>
                           </td>
@@ -428,8 +428,8 @@ export function Students() {
                         <tr key={esc.id}>
                           <td className="max-w-md truncate">{esc.question}</td>
                           <td>
-                            <span className={`badge ${
-                              esc.status === "open" ? "badge-red" : "badge-green"
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                              esc.status === "open" ? "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400" : "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
                             }`}>
                               {esc.status.charAt(0).toUpperCase() + esc.status.slice(1)}
                             </span>

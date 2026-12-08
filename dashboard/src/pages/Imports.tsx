@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api } from "../lib/api";
-import { Upload, FileText, CheckCircle, XCircle, Clock, Eye } from "lucide-react";
+import { Upload, FileText, CheckCircle, XCircle, Clock, Eye, X } from "lucide-react";
 
 const uploadSchema = z.object({
   type: z.enum(["attendance", "marks"]),
@@ -157,13 +157,13 @@ export function Imports() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "pending":
-        return <span className="badge-yellow">Pending Review</span>;
+        return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">Pending Review</span>;
       case "approved":
-        return <span className="badge-green">Approved</span>;
+        return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">Approved</span>;
       case "rejected":
-        return <span className="badge-red">Rejected</span>;
+        return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">Rejected</span>;
       default:
-        return <span className="badge-gray">{status}</span>;
+        return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300">{status}</span>;
     }
   };
 
@@ -194,7 +194,7 @@ export function Imports() {
         </div>
         <button
           onClick={() => { setShowUpload(true); reset(); }}
-          className="btn-primary flex items-center gap-2"
+          className="px-4 py-2 rounded-lg font-medium bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center gap-2"
         >
           <Upload className="w-5 h-5" />
           Upload CSV
@@ -283,14 +283,14 @@ export function Imports() {
                 <button
                   type="button"
                   onClick={() => setShowUpload(false)}
-                  className="btn-secondary"
+                  className="px-4 py-2 rounded-lg font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={uploading}
-                  className="btn-primary"
+                  className="px-4 py-2 rounded-lg font-medium bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
                 >
                   {uploading ? (
                     <span className="flex items-center gap-2">
@@ -365,9 +365,9 @@ export function Imports() {
                         ))}
                         <td>
                           {row.valid ? (
-                            <span className="badge-green">Valid</span>
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">Valid</span>
                           ) : (
-                            <span className="badge-red">Error</span>
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">Error</span>
                           )}
                         </td>
                       </tr>
@@ -391,7 +391,7 @@ export function Imports() {
                     <button
                       onClick={() => handleReject(preview.batchId)}
                       disabled={processing}
-                      className="btn-danger"
+                      className="px-4 py-2 rounded-lg font-medium bg-red-600 text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
                     >
                       <XCircle className="w-5 h-5 mr-2" />
                       Reject
@@ -399,7 +399,7 @@ export function Imports() {
                     <button
                       onClick={() => handleApprove(preview.batchId)}
                       disabled={processing || preview.validRows === 0}
-                      className="btn-success"
+                      className="px-4 py-2 rounded-lg font-medium bg-green-600 text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2"
                     >
                       {processing ? (
                         <span className="flex items-center gap-2">
@@ -442,7 +442,7 @@ export function Imports() {
             <p className="text-gray-500 dark:text-gray-400 mb-6">Upload your first CSV file to get started</p>
             <button
               onClick={() => { setShowUpload(true); reset(); }}
-              className="btn-primary"
+              className="px-4 py-2 rounded-lg font-medium bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
             >
               <Upload className="w-5 h-5 mr-2" />
               Upload CSV

@@ -1,9 +1,9 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { api } from "../lib/api";
-import { Megaphone, Plus, Edit, Trash2, Save, X, CheckCircle, XCircle } from "lucide-react";
+import { Megaphone, Plus, Edit, Trash2, Save, Send, X, CheckCircle, XCircle } from "lucide-react";
 
 const announcementSchema = z.object({
   text: z.string().min(1, "Announcement text is required").max(1200, "Maximum 1200 characters"),
@@ -27,12 +27,12 @@ export function Announcements() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const textAreaRef = useRef<HTMLTextAreaElement>(null);
 
   const {
     register,
     handleSubmit,
     reset,
+    watch,
     setValue,
     formState: { errors },
   } = useForm<AnnouncementForm>({
@@ -119,13 +119,13 @@ export function Announcements() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "draft":
-        return <span className="badge-yellow">Draft</span>;
+        return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">Draft</span>;
       case "approved":
-        return <span className="badge-green">Approved</span>;
+        return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">Approved</span>;
       case "rejected":
-        return <span className="badge-red">Rejected</span>;
+        return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">Rejected</span>;
       default:
-        return <span className="badge-gray">{status}</span>;
+        return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300">{status}</span>;
     }
   };
 
@@ -148,7 +148,7 @@ export function Announcements() {
         </div>
         <button
           onClick={() => { setEditingId(null); reset(); setShowForm(true); }}
-          className="btn-primary flex items-center gap-2"
+          className="px-4 py-2 rounded-lg font-medium bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center gap-2"
         >
           <Plus className="w-5 h-5" />
           New Announcement
@@ -178,7 +178,6 @@ export function Announcements() {
                 </label>
                 <textarea
                   id="text"
-                  ref={textAreaRef}
                   {...register("text")}
                   rows={6}
                   className="input"
@@ -186,7 +185,7 @@ export function Announcements() {
                   maxLength={1200}
                 />
                 <p className="text-right text-sm text-gray-500 dark:text-gray-400">
-                  {errors.text?.message || `${1200 - (textAreaRef.current?.value?.length || 0)} characters remaining`}
+                  {errors.text?.message || `${1200 - (watch("text")?.length || 0)} characters remaining`}
                 </p>
                 {errors.text && (
                   <p className="text-sm text-red-600 dark:text-red-400">{errors.text.message}</p>
@@ -197,14 +196,14 @@ export function Announcements() {
                 <button
                   type="button"
                   onClick={() => { setShowForm(false); setEditingId(null); reset(); }}
-                  className="btn-secondary"
+                  className="px-4 py-2 rounded-lg font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="btn-primary"
+                  className="px-4 py-2 rounded-lg font-medium bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
                 >
                   {submitting ? (
                     <span className="flex items-center gap-2">
@@ -235,7 +234,7 @@ export function Announcements() {
             <p className="text-gray-500 dark:text-gray-400 mb-6">Create your first announcement to get started</p>
             <button
               onClick={() => { setEditingId(null); reset(); setShowForm(true); }}
-              className="btn-primary"
+              className="px-4 py-2 rounded-lg font-medium bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
             >
               <Plus className="w-5 h-5 mr-2" />
               Create Announcement
