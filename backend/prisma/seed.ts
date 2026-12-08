@@ -3,6 +3,8 @@
 // be re-run safely (for example after `npm run db:reset`).
 
 import { pathToFileURL } from "node:url";
+import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { prisma } from "../src/db/prisma.js";
 import { safeErrorForLog } from "../src/logging/errors.js";
 
@@ -32,12 +34,14 @@ const ATTENDANCE_DAYS = eachWeekday("2026-10-27", DEMO_TODAY);
 interface TeacherSeed {
   id: string;
   name: string;
+  email: string;
+  password: string;
   assigned_class: string;
 }
 
 const TEACHERS: TeacherSeed[] = [
-  { id: "tch-5a-001", name: "Lakshmi Rao", assigned_class: "5A" },
-  { id: "tch-6a-001", name: "Venkatesh Gupta", assigned_class: "6A" },
+  { id: "tch-5a-001", name: "demo teacher1", email: "teacherdemo1@gmail.com", assigned_class: "5A", password: "1234" },
+  { id: "tch-6a-001", name: "demo teacher2", email: "teacherdemo2@gmail.com", assigned_class: "6A", password: "1234" },
 ];
 
 interface StudentSeed {
@@ -222,14 +226,14 @@ export async function seed(): Promise<void> {
   await runWithConcurrency(TEACHERS, 4, (teacher) =>
     prisma.teacher.upsert({
       where: { id: teacher.id },
-      update: { name: teacher.name, assigned_class: teacher.assigned_class },
+      update: { name: teacher.name, assigned_class: teacher.assigned_class, email: teacher.email },
       create: {
         id: teacher.id,
         institute_id: INSTITUTE_ID,
         name: teacher.name,
         assigned_class: teacher.assigned_class,
-        email: `teacher-${teacher.id}@school.edu`,
-        password_hash: "dev-hash",
+        email: teacher.email,
+        password_hash: createHash("sha256").update(teacher.password).digest("hex"),
       },
     }),
   );
