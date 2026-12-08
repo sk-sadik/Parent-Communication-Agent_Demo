@@ -226,7 +226,7 @@ export async function seed(): Promise<void> {
   await runWithConcurrency(TEACHERS, 4, (teacher) =>
     prisma.teacher.upsert({
       where: { id: teacher.id },
-      update: { name: teacher.name, assigned_class: teacher.assigned_class, email: teacher.email },
+      update: { name: teacher.name, assigned_class: teacher.assigned_class, email: teacher.email, password_hash: createHash("sha256").update(teacher.password).digest("hex") },
       create: {
         id: teacher.id,
         institute_id: INSTITUTE_ID,
