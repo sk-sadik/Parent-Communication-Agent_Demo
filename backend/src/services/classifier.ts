@@ -24,13 +24,15 @@ const RULES: CategoryRule[] = [
     category: "progress",
     latin: [
       /\bhow (is|are) (my|our) (child|children|kid|ward|son|daughter) doing\b/,
+      /\bhow (is|are) (he|she|they) (doing|performing|going)\b/,
       /\boverall (progress|performance|development)\b/,
       /\bprogress\b/,
+      /\bperform(s|ing|ed|ance)?\b/,
       /\bdoing in (school|class|studies)\b/,
       /\bschool performance\b/,
       /\bpragathi\b/,
     ],
-    telugu: ["ప్రగతి", "మొత్తం పనితీరు", "ఎలా ఉన్నారు"],
+    telugu: ["ప్రగతి", "మొత్తం పనితీరు", "ఎలా ఉన్నారు", "ఎలా చదువుతున్నారు"],
   },
   {
     category: "attendance",
@@ -149,3 +151,22 @@ export const QUESTION_CATEGORIES: QuestionCategory[] = [
   "fees",
   "announcements",
 ];
+
+// A short message that is only a greeting ("Hi", "నమస్కారం") should not become a
+// teacher escalation. The caller only uses this when the question has no data
+// keywords, so "Hi, what is the attendance?" is still answered as attendance.
+const GREETING_PATTERNS = [
+  /^(hi+|hello+|hey+|hai|namaste|namaskaram|namaskar|good (morning|afternoon|evening))\b/,
+];
+
+const TELUGU_GREETINGS = ["నమస్కారం", "నమస్తే", "హాయ్", "శుభోదయం"];
+
+export function isGreeting(message: string): boolean {
+  const text = message.toLowerCase().trim();
+  if (!text || text.length > 40) return false;
+
+  return (
+    GREETING_PATTERNS.some((pattern) => pattern.test(text)) ||
+    TELUGU_GREETINGS.some((word) => text.includes(word))
+  );
+}

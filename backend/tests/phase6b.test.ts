@@ -193,6 +193,27 @@ describe("consent service", () => {
 });
 
 describe("enforcement", () => {
+  it("answers a greeting without escalating or needing consent", async () => {
+    const result = await answerQuestion(CHAT_PARENT, "Hi");
+
+    expect(result.kind).toBe("answer");
+    expect(result.text).toBe(messages.greeting("Consent Parent", "en"));
+
+    const escalations = await prisma.escalation.count({ where: { guardian_id: GUARDIAN } });
+    expect(escalations).toBe(0);
+  });
+
+  it("answers 'How he is performing?' as progress instead of escalating", async () => {
+    await grantAllConsent(INST, [GUARDIAN]);
+
+    const result = await answerQuestion(CHAT_PARENT, "How he is performing?");
+    expect(result.kind).toBe("answer");
+    expect(result.category).toBe("progress");
+
+    const escalations = await prisma.escalation.count({ where: { guardian_id: GUARDIAN } });
+    expect(escalations).toBe(0);
+  });
+
   it("refuses a parent data question until consent is granted", async () => {
     const blocked = await answerQuestion(CHAT_PARENT, "What is my child's attendance?");
     expect(blocked.kind).toBe("consent_required");

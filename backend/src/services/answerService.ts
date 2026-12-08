@@ -18,7 +18,7 @@ import {
   marksReply,
   progressReply,
 } from "../telegram/replies.js";
-import { classifyQuestion, type QuestionCategory } from "./classifier.js";
+import { classifyQuestion, isGreeting, type QuestionCategory } from "./classifier.js";
 import {
   AuthorizationError,
   getAuthorizedStudents,
@@ -279,6 +279,16 @@ export async function answerQuestion(
 
   if (actor.kind === "teacher") {
     return { kind: "teacher", category: "other", text: messages.teacherPlaceholder() };
+  }
+
+  // A short greeting is answered directly. It needs no data consent and must
+  // never create a teacher escalation. Data words still win: "Hi, attendance?"
+  // is classified as attendance below.
+  if (isGreeting(question) && classifyQuestion(question) === "other") {
+    const text = messages.greeting(actor.name, actor.language);
+    await auditQuestion(actor, "other", question);
+    await auditAnswer(actor, "other", text);
+    return { kind: "answer", category: "other", text };
   }
 
   const decision = routeQuestion(question);

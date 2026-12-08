@@ -93,6 +93,22 @@ export const messages = {
     );
   },
 
+  /** Short greeting: friendly, no data and no teacher escalation. */
+  greeting(name: string, language: Language): string {
+    if (language === "te") {
+      return (
+        `నమస్కారం ${name}!\n` +
+        "నేను మీ పిల్లల హాజరు, మార్కులు, ఫీజు మరియు తరగతి ప్రకటనల గురించి సహాయం చేయగలను. " +
+        "ఉదాహరణలకు /help పంపండి."
+      );
+    }
+    return (
+      `Hello ${name}!\n` +
+      "I can help with your child's attendance, marks, fees and class announcements. " +
+      "Send /help to see examples."
+    );
+  },
+
   /** Parent help: only what a parent can do, in their saved language. */
   parentHelp(language: Language): string {
     if (language === "te") {
