@@ -21,6 +21,7 @@
     "demo:codes": "tsx prisma/codes.ts"
   },
   "dependencies": {
+    "@fastify/cors": "^11.4.3",
     "@fastify/multipart": "^10.1.9",
     "@google/genai": "^3.6.1",
     "@neon/config": "^1.14.7",
