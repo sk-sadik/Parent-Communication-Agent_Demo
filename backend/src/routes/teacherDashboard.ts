@@ -14,13 +14,40 @@ const replyEscalationSchema = z.object({
   text: z.string().min(1).max(1000),
 });
 
+const replyEscalationJsonSchema = {
+  type: "object",
+  properties: {
+    text: { type: "string", minLength: 1, maxLength: 1000 },
+  },
+  required: ["text"],
+  additionalProperties: false,
+} as const;
+
 const createAnnouncementSchema = z.object({
   text: z.string().min(1).max(1200),
 });
 
+const createAnnouncementJsonSchema = {
+  type: "object",
+  properties: {
+    text: { type: "string", minLength: 1, maxLength: 1200 },
+  },
+  required: ["text"],
+  additionalProperties: false,
+} as const;
+
 const editAnnouncementSchema = z.object({
   text: z.string().min(1).max(1200),
 });
+
+const editAnnouncementJsonSchema = {
+  type: "object",
+  properties: {
+    text: { type: "string", minLength: 1, maxLength: 1200 },
+  },
+  required: ["text"],
+  additionalProperties: false,
+} as const;
 
 export async function teacherDashboardRoutes(app: FastifyInstance) {
   // Middleware to verify teacher token
@@ -116,7 +143,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
   // Reply to escalation
   app.post<{ Body: { text: string }; Params: { escalationId: string } }>(
     "/api/teacher/escalations/:escalationId/reply",
-    { preHandler: verifyTeacher, schema: { body: replyEscalationSchema } },
+    { preHandler: verifyTeacher, schema: { body: replyEscalationJsonSchema } },
     async (request, reply) => {
       const teacher = request.teacher!;
       const { escalationId } = request.params;
@@ -166,7 +193,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
   // Create announcement draft
   app.post<{ Body: { text: string } }>(
     "/api/teacher/announcements",
-    { preHandler: verifyTeacher, schema: { body: createAnnouncementSchema } },
+    { preHandler: verifyTeacher, schema: { body: createAnnouncementJsonSchema } },
     async (request, reply) => {
       const teacher = request.teacher!;
       const { text } = request.body;
@@ -204,7 +231,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
   // Edit announcement draft
   app.put<{ Body: { text: string }; Params: { announcementId: string } }>(
     "/api/teacher/announcements/:announcementId",
-    { preHandler: verifyTeacher, schema: { body: editAnnouncementSchema } },
+    { preHandler: verifyTeacher, schema: { body: editAnnouncementJsonSchema } },
     async (request, reply) => {
       const teacher = request.teacher!;
       const { announcementId } = request.params;

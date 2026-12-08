@@ -10,11 +10,21 @@ const loginBodySchema = z.object({
   password: z.string().min(1),
 });
 
+const loginBodyJsonSchema = {
+  type: "object",
+  properties: {
+    email: { type: "string", format: "email" },
+    password: { type: "string", minLength: 1 },
+  },
+  required: ["email", "password"],
+  additionalProperties: false,
+} as const;
+
 export async function teacherAuthRoutes(app: FastifyInstance) {
   // Teacher login
   app.post<{ Body: z.infer<typeof loginBodySchema> }>(
     "/api/teacher/login",
-    { schema: { body: loginBodySchema } },
+    { schema: { body: loginBodyJsonSchema } },
     async (request, reply) => {
       const { email, password } = request.body;
 
