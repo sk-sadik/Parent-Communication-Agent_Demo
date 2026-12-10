@@ -31,8 +31,8 @@ async function resetFixtures(): Promise<void> {
 
   await prisma.institute.createMany({
     data: [
-      { id: INST_B, name: "Test Institute B (synthetic)" },
-      { id: INST_C, name: "Test Institute C (synthetic)" },
+      { id: INST_B, name: "Test Institute B (synthetic)", type: "SCHOOL" },
+      { id: INST_C, name: "Test Institute C (synthetic)", type: "SCHOOL" },
     ],
   });
 

@@ -219,8 +219,8 @@ export const EXPECTED_COUNTS = {
 export async function seed(): Promise<void> {
   await prisma.institute.upsert({
     where: { id: INSTITUTE_ID },
-    update: { name: "Sunrise Public School (demo)" },
-    create: { id: INSTITUTE_ID, name: "Sunrise Public School (demo)" },
+    update: { name: "Sunrise Public School (demo)", type: "SCHOOL" },
+    create: { id: INSTITUTE_ID, name: "Sunrise Public School (demo)", type: "SCHOOL" },
   });
 
   await runWithConcurrency(TEACHERS, 4, (teacher) =>

@@ -44,7 +44,7 @@ async function teacher(): Promise<ResolvedTeacher> {
 
 async function resetFixtures(): Promise<void> {
   await prisma.institute.deleteMany({ where: { id: INST } });
-  await prisma.institute.create({ data: { id: INST, name: "Phase 6b Institute (synthetic)" } });
+  await prisma.institute.create({ data: { id: INST, name: "Phase 6b Institute (synthetic)", type: "SCHOOL" } });
 
   await prisma.teacher.create({
     data: {

@@ -68,7 +68,7 @@ const silentLogger: AiLogger = { info() {}, warn() {}, error() {} };
 
 async function resetFixtures(): Promise<void> {
   await prisma.institute.deleteMany({ where: { id: INST } });
-  await prisma.institute.create({ data: { id: INST, name: "Phase 4 Institute (synthetic)" } });
+  await prisma.institute.create({ data: { id: INST, name: "Phase 4 Institute (synthetic)", type: "SCHOOL" } });
 
   await prisma.guardian.createMany({
     data: [

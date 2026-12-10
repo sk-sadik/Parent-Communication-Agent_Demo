@@ -109,7 +109,9 @@ enum ImportStatus {
 model Institute {
   id         String        @id
   name       String
-  type       InstituteType @default(SCHOOL)
+  // Required by design: a tenant is either a school or a college, and the
+  // type is locked once the institute exists. There is deliberately no default.
+  type       InstituteType
   created_at DateTime      @default(now()) @db.Timestamptz(3)
 
   teachers           Teacher[]
@@ -176,7 +178,14 @@ model Student {
   id             String   @id
   institute_id   String
   name           String
+  // School placement (Phase 1: plain ids; composite FKs arrive with Phase 2).
+  // `class` stays as the human-readable class label until Phase 2 backfills it.
   class          String
+  class_id       String?
+  section_id     String?
+  // College placement (Phase 1: plain id; composite FK arrives with Phase 3).
+  program_id     String?
+  semester_no    Int?
   roll_number    String
   // College fields
   current_cgpa   Decimal? @db.Decimal(3, 2)

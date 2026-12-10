@@ -17,7 +17,7 @@ const TELUGU_SCRIPT = /[\u0C00-\u0C7F]/;
 beforeAll(async () => {
   await prisma.institute.deleteMany({ where: { id: INST } });
   await prisma.institute.create({
-    data: { id: INST, name: "Phase 6 Test Institute (synthetic)" },
+    data: { id: INST, name: "Phase 6 Test Institute (synthetic)", type: "SCHOOL" },
   });
 
   await prisma.student.createMany({
