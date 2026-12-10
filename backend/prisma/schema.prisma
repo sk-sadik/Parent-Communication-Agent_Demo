@@ -131,6 +131,15 @@ model Institute {
   import_batches     ImportBatch[]
   teacher_sessions   TeacherSession[]
   semester_marks     SemesterMark[]
+  departments        Department[]
+  programs           Program[]
+  courses            Course[]
+  events             Event[]
+  placementProfiles  PlacementProfile[]
+  placementDrives    PlacementDrive[]
+  driveCriteria      DriveCriteria[]
+  placementApplications PlacementApplication[]
+  placementOutcomes  PlacementOutcome[]
   // Phase 2 (SCHOOL only)
   classes            Class[]
   sections           Section[]
@@ -216,6 +225,9 @@ model Student {
   fee_reminders   FeeReminder[]
   escalations     Escalation[]
   semester_marks  SemesterMark[]
+  // Phase 3 college relations
+  placementProfiles PlacementProfile[]
+  placementApplications PlacementApplication[]
   // Phase 2 school relations. NoAction: deleting a class/section must never
   // delete or null a student (institute_id is part of the key and NOT NULL).
   className       Class?                @relation("StudentClass", fields: [class_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
@@ -297,8 +309,10 @@ model Semester {
   end_date     DateTime @db.Date
   is_active    Boolean  @default(false)
   created_at   DateTime @default(now()) @db.Timestamptz(3)
+  program_id   String?  // College program this semester belongs to
 
   institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  program   Program?   @relation(fields: [program_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
   marks     Mark[]
   semester_marks SemesterMark[]
 
@@ -365,6 +379,7 @@ model SemesterMark {
   institute_id String
   student_id   String
   semester_id  String
+  course_id    String?  // College course this mark belongs to
   sgpa         Decimal  @db.Decimal(3, 2)
   total_credits Int
   created_at   DateTime @default(now()) @db.Timestamptz(3)
@@ -373,6 +388,7 @@ model SemesterMark {
   institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
   student   Student   @relation(fields: [student_id], references: [id], onDelete: Cascade)
   semester  Semester  @relation(fields: [semester_id], references: [id], onDelete: Cascade)
+  course    Course?   @relation(fields: [course_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([student_id, semester_id])
   @@index([institute_id, student_id])
@@ -729,4 +745,178 @@ model ClassroomReport {
   @@index([institute_id, class_id, created_at])
   @@index([institute_id, student_id])
   @@map("classroom_report")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 — COLLEGE-only tables.
+//
+// Every table is institute-scoped, indexed on institute_id and joins its parent
+// with a composite foreign key (institute_id, parent_id). A row therefore can
+// never point at another institute's class, section, subject, student or
+// teacher, even if a buggy service layer forgets to filter.
+//
+// The migration installs `enforce_institute_type('COLLEGE')` triggers on each
+// of these tables: rows are rejected unless the institute's type is COLLEGE.
+// ---------------------------------------------------------------------------
+
+model Department {
+  id           String   @id
+  institute_id String
+  name         String
+  code         String?
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute   Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  programs    Program[]
+
+  @@unique([institute_id, name])
+  @@unique([id, institute_id])
+  @@index([institute_id])
+  @@map("department")
+}
+
+model Program {
+  id           String   @id
+  institute_id String
+  department_id String
+  name         String
+  duration_years Int?
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute   Institute   @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  department  Department  @relation(fields: [department_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  courses     Course[]
+  semesters   Semester[]
+
+  @@unique([institute_id, name])
+  @@unique([id, institute_id])
+  @@index([institute_id])
+  @@index([institute_id, department_id])
+  @@map("program")
+}
+
+model Course {
+  id           String   @id
+  institute_id String
+  program_id   String
+  name         String
+  code         String?
+  semester_no  Int
+  credits      Int
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute   Institute  @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  program     Program    @relation(fields: [program_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  semester_marks SemesterMark[]
+
+  @@unique([institute_id, program_id, semester_no, code])
+  @@unique([id, institute_id])
+  @@index([institute_id])
+  @@index([institute_id, program_id])
+  @@map("course")
+}
+
+model Event {
+  id           String   @id
+  institute_id String
+  title        String
+  description  String?
+  date         DateTime @db.Date
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+
+  @@index([institute_id])
+  @@index([institute_id, date])
+  @@map("event")
+}
+
+model PlacementProfile {
+  id           String   @id
+  institute_id String
+  student_id   String
+  cgpa         Decimal  @db.Decimal(3, 2)
+  backlogs     Int
+  skills       String?
+  readiness_estimate String?  // Lower, Moderate, Higher
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  student   Student   @relation(fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([student_id])
+  @@index([institute_id])
+  @@map("placement_profile")
+}
+
+model PlacementDrive {
+  id           String   @id
+  institute_id String
+  name         String
+  date         DateTime @db.Date
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  criteria    DriveCriteria[]
+  applications PlacementApplication[]
+
+  @@index([institute_id])
+  @@index([institute_id, date])
+  @@unique([id, institute_id])
+  @@map("placement_drive")
+}
+
+model DriveCriteria {
+  id           String   @id
+  institute_id String
+  drive_id     String
+  min_cgpa     Decimal? @db.Decimal(3, 2)
+  max_backlogs Int?
+  required_skills String?
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  drive     PlacementDrive @relation(fields: [drive_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+
+  @@unique([drive_id])
+  @@unique([id, institute_id])
+  @@index([institute_id])
+  @@map("drive_criteria")
+}
+
+model PlacementApplication {
+  id           String   @id
+  institute_id String
+  drive_id     String
+  student_id   String
+  status       String   @default("applied")  // applied, shortlisted, selected, rejected
+  applied_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute     @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  drive     PlacementDrive  @relation(fields: [drive_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  student   Student       @relation(fields: [student_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  outcome   PlacementOutcome?
+
+  @@unique([drive_id, student_id])
+  @@unique([id, institute_id])
+  @@index([institute_id])
+  @@map("placement_application")
+}
+
+model PlacementOutcome {
+  id           String   @id
+  institute_id String
+  application_id String
+  selected     Boolean
+  company      String?
+  package      Decimal? @db.Decimal(10, 2)
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute     @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  application PlacementApplication @relation(fields: [application_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+
+  @@unique([application_id])
+  @@unique([application_id, institute_id])
+  @@index([institute_id])
+  @@map("placement_outcome")
 }

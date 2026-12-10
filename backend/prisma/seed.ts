@@ -129,6 +129,136 @@ const SCORE_OVERRIDES: Record<string, number[]> = {
   "stu-5a-004|Mathematics": [62, 70, 78],
 };
 
+// ---------------------------------------------------------------------------
+// Phase 3 — College (COLLEGE institute) seed data
+// ---------------------------------------------------------------------------
+
+export const COLLEGE_INSTITUTE_ID = "inst-college-001";
+
+interface CollegeTeacherSeed {
+  id: string;
+  name: string;
+  email: string;
+  password: string;
+}
+
+const COLLEGE_TEACHERS: CollegeTeacherSeed[] = [
+  { id: "tch-cse-001", name: "demo college teacher1", email: "teacherdemo3@gmail.com", password: "1234" },
+];
+
+interface CollegeGuardianSeed {
+  id: string;
+  name: string;
+  language: "en" | "te";
+}
+
+const COLLEGE_GUARDIANS: CollegeGuardianSeed[] = [
+  { id: "gdn-cse-001", name: "College Parent 1", language: "en" },
+];
+
+interface CollegeStudentSeed {
+  id: string;
+  name: string;
+  roll_number: string;
+  program_id: string;
+  semester_no: number;
+  base_cgpa: number;
+}
+
+const COLLEGE_STUDENTS: CollegeStudentSeed[] = [
+  { id: "stu-cse-001", name: "Arjun Rao", roll_number: "20CS001", program_id: "prog-btech-cse-001", semester_no: 4, base_cgpa: 8.2 },
+  { id: "stu-cse-002", name: "Priya Sharma", roll_number: "20CS002", program_id: "prog-btech-cse-001", semester_no: 4, base_cgpa: 7.8 },
+  { id: "stu-cse-003", name: "Karthik Menon", roll_number: "20CS003", program_id: "prog-btech-cse-001", semester_no: 4, base_cgpa: 6.5 },
+  { id: "stu-cse-004", name: "Sneha Reddy", roll_number: "20CS004", program_id: "prog-btech-cse-001", semester_no: 4, base_cgpa: 8.9 },
+];
+
+const COLLEGE_LINKS: LinkSeed[] = [
+  { id: "lnk-cse-001", guardian_id: "gdn-cse-001", student_id: "stu-cse-001", relationship: "father", is_fee_contact: true },
+  { id: "lnk-cse-002", guardian_id: "gdn-cse-001", student_id: "stu-cse-002", relationship: "mother", is_fee_contact: false },
+  { id: "lnk-cse-003", guardian_id: "gdn-cse-001", student_id: "stu-cse-003", relationship: "father", is_fee_contact: false },
+  { id: "lnk-cse-004", guardian_id: "gdn-cse-001", student_id: "stu-cse-004", relationship: "mother", is_fee_contact: false },
+];
+
+const COLLEGE_ACTIVATION_CODES: CodeSeed[] = [
+  { id: "act-cse-001", code: "COLLEGE-A1B2", role: "guardian", guardian_id: "gdn-cse-001" },
+  { id: "act-cse-002", code: "COLLEGE-T3K1", role: "teacher", teacher_id: "tch-cse-001" },
+];
+
+const COLLEGE_DEPARTMENTS = [
+  { id: "dept-cse-001", name: "Computer Science & Engineering", code: "CSE" },
+];
+
+const COLLEGE_PROGRAMS = [
+  { id: "prog-btech-cse-001", name: "B.Tech Computer Science", department_id: "dept-cse-001", duration_years: 4 },
+];
+
+const COLLEGE_COURSES = [
+  { id: "course-cs101", name: "Programming Fundamentals", code: "CS101", semester_no: 1, credits: 4 },
+  { id: "course-cs102", name: "Data Structures", code: "CS102", semester_no: 2, credits: 4 },
+  { id: "course-cs201", name: "Database Systems", code: "CS201", semester_no: 3, credits: 4 },
+  { id: "course-cs202", name: "Operating Systems", code: "CS202", semester_no: 4, credits: 4 },
+  { id: "course-cs301", name: "Computer Networks", code: "CS301", semester_no: 5, credits: 4 },
+  { id: "course-cs302", name: "Software Engineering", code: "CS302", semester_no: 6, credits: 4 },
+];
+
+const COLLEGE_SEMESTERS = [
+  { id: "sem-cse-1", name: "Semester 1", number: 1, start_date: "2024-08-01", end_date: "2024-12-15", is_active: false },
+  { id: "sem-cse-2", name: "Semester 2", number: 2, start_date: "2025-01-10", end_date: "2025-05-15", is_active: false },
+  { id: "sem-cse-3", name: "Semester 3", number: 3, start_date: "2025-08-01", end_date: "2025-12-15", is_active: false },
+  { id: "sem-cse-4", name: "Semester 4", number: 4, start_date: "2026-01-10", end_date: "2026-05-15", is_active: true },
+  { id: "sem-cse-5", name: "Semester 5", number: 5, start_date: "2026-08-01", end_date: "2026-12-15", is_active: false },
+  { id: "sem-cse-6", name: "Semester 6", number: 6, start_date: "2027-01-10", end_date: "2027-05-15", is_active: false },
+  { id: "sem-cse-7", name: "Semester 7", number: 7, start_date: "2027-08-01", end_date: "2027-12-15", is_active: false },
+  { id: "sem-cse-8", name: "Semester 8", number: 8, start_date: "2028-01-10", end_date: "2028-05-15", is_active: false },
+];
+
+const COLLEGE_EVENTS = [
+  { id: "event-cse-001", title: "Annual Tech Fest", date: "2026-10-15", description: "College technical festival with coding competitions." },
+  { id: "event-cse-002", title: "Placement Drive Orientation", date: "2026-09-01", description: "Orientation for final year placement drive." },
+];
+
+const COLLEGE_DRIVES = [
+  { id: "drive-cse-001", name: "Campus Placement Drive 2026", date: "2026-11-20" },
+];
+
+const COLLEGE_DRIVE_CRITERIA = [
+  { id: "criteria-cse-001", drive_id: "drive-cse-001", min_cgpa: 7.0, max_backlogs: 0, required_skills: "Java,Python,SQL" },
+];
+
+const COLLEGE_APPLICATIONS = [
+  { id: "app-cse-001", drive_id: "drive-cse-001", student_id: "stu-cse-001", status: "applied" },
+  { id: "app-cse-002", drive_id: "drive-cse-001", student_id: "stu-cse-002", status: "shortlisted" },
+  { id: "app-cse-003", drive_id: "drive-cse-001", student_id: "stu-cse-004", status: "selected" },
+];
+
+const COLLEGE_OUTCOMES = [
+  { id: "outcome-cse-001", application_id: "app-cse-003", selected: true, company: "TechCorp", package: 850000.00 },
+];
+
+const COLLEGE_PLACEMENT_PROFILES = [
+  { id: "profile-cse-001", student_id: "stu-cse-001", cgpa: 8.2, backlogs: 0, skills: "Java,Python,React", readiness_estimate: "Moderate" },
+  { id: "profile-cse-002", student_id: "stu-cse-002", cgpa: 7.8, backlogs: 1, skills: "Python,SQL", readiness_estimate: "Lower" },
+  { id: "profile-cse-003", student_id: "stu-cse-003", cgpa: 6.5, backlogs: 2, skills: "C,Java", readiness_estimate: "Lower" },
+  { id: "profile-cse-004", student_id: "stu-cse-004", cgpa: 8.9, backlogs: 0, skills: "Java,Python,System Design", readiness_estimate: "Higher" },
+];
+
+// College semester marks (SGPA/CGPA calculation data)
+// Semester 4 courses: CS201 (Database Systems, 4 credits), CS202 (Operating Systems, 4 credits)
+const COLLEGE_SEMESTER_MARKS = [
+  // stu-cse-001, Semester 4
+  { id: "semmark-cse-001-1", student_id: "stu-cse-001", semester_id: "sem-cse-4", course_id: "course-cs201", sgpa: 8.5, total_credits: 8 },
+  { id: "semmark-cse-001-2", student_id: "stu-cse-001", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 7.8, total_credits: 8 },
+  // stu-cse-002, Semester 4
+  { id: "semmark-cse-002-1", student_id: "stu-cse-002", semester_id: "sem-cse-4", course_id: "course-cs201", sgpa: 7.0, total_credits: 8 },
+  { id: "semmark-cse-002-2", student_id: "stu-cse-002", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 8.2, total_credits: 8 },
+  // stu-cse-003, Semester 4
+  { id: "semmark-cse-003-1", student_id: "stu-cse-003", semester_id: "sem-cse-4", course_id: "course-cs201", sgpa: 6.0, total_credits: 8 },
+  { id: "semmark-cse-003-2", student_id: "stu-cse-003", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 6.8, total_credits: 8 },
+  // stu-cse-004, Semester 4
+  { id: "semmark-cse-004-1", student_id: "stu-cse-004", semester_id: "sem-cse-4", course_id: "course-cs201", sgpa: 9.2, total_credits: 8 },
+  { id: "semmark-cse-004-2", student_id: "stu-cse-004", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 8.5, total_credits: 8 },
+];
+
 interface FeeSeed {
   id: string;
   student_id: string;
@@ -202,18 +332,29 @@ async function runWithConcurrency<T>(
 }
 
 export const EXPECTED_COUNTS = {
-  institute: 1,
-  teacher: TEACHERS.length,
-  student: STUDENTS.length,
-  guardian: GUARDIANS.length,
-  guardian_student_link: LINKS.length,
-  activation_code: ACTIVATION_CODES.length,
+  institute: 2,
+  teacher: 3,
+  student: 11,
+  guardian: 6,
+  guardian_student_link: 11,
+  activation_code: 10,
   attendance: ATTENDANCE_DAYS.length * STUDENTS.length,
   marks: STUDENTS.length * SUBJECTS.length * TESTS.length,
   announcement: 3,
   fee: FEES.length,
   escalation: 2,
   audit_log: 2,
+  // College tables
+  department: COLLEGE_DEPARTMENTS.length,
+  program: COLLEGE_PROGRAMS.length,
+  course: COLLEGE_COURSES.length,
+  semester: COLLEGE_SEMESTERS.length,
+  event: COLLEGE_EVENTS.length,
+  placement_profile: COLLEGE_PLACEMENT_PROFILES.length,
+  placement_drive: COLLEGE_DRIVES.length,
+  drive_criteria: COLLEGE_DRIVE_CRITERIA.length,
+  placement_application: COLLEGE_APPLICATIONS.length,
+  placement_outcome: COLLEGE_OUTCOMES.length,
 } as const;
 
 export async function seed(): Promise<void> {
@@ -221,6 +362,13 @@ export async function seed(): Promise<void> {
     where: { id: INSTITUTE_ID },
     update: { name: "Sunrise Public School (demo)", type: "SCHOOL" },
     create: { id: INSTITUTE_ID, name: "Sunrise Public School (demo)", type: "SCHOOL" },
+  });
+
+  // Phase 3: College institute
+  await prisma.institute.upsert({
+    where: { id: COLLEGE_INSTITUTE_ID },
+    update: { name: "Sunrise Institute of Technology", type: "COLLEGE" },
+    create: { id: COLLEGE_INSTITUTE_ID, name: "Sunrise Institute of Technology", type: "COLLEGE" },
   });
 
   // Phase 2: the school structure behind the legacy string columns.
@@ -553,6 +701,268 @@ export async function seed(): Promise<void> {
       },
     });
   }
+
+  // ---------------------------------------------------------------------------
+  // Phase 3: College institute data
+  // ---------------------------------------------------------------------------
+
+  // Departments
+  await runWithConcurrency(COLLEGE_DEPARTMENTS, 4, (dept) =>
+    prisma.department.upsert({
+      where: { id: dept.id },
+      update: { name: dept.name, code: dept.code },
+      create: {
+        id: dept.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        name: dept.name,
+        code: dept.code,
+      },
+    }),
+  );
+
+  // Programs
+  await runWithConcurrency(COLLEGE_PROGRAMS, 4, (prog) =>
+    prisma.program.upsert({
+      where: { id: prog.id },
+      update: { name: prog.name, department_id: prog.department_id, duration_years: prog.duration_years },
+      create: {
+        id: prog.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        department_id: prog.department_id,
+        name: prog.name,
+        duration_years: prog.duration_years,
+      },
+    }),
+  );
+
+  // Courses
+  await runWithConcurrency(COLLEGE_COURSES, 4, (course) =>
+    prisma.course.upsert({
+      where: { id: course.id },
+      update: { name: course.name, code: course.code, semester_no: course.semester_no, credits: course.credits },
+      create: {
+        id: course.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        program_id: "prog-btech-cse-001",
+        name: course.name,
+        code: course.code,
+        semester_no: course.semester_no,
+        credits: course.credits,
+      },
+    }),
+  );
+
+  // Semesters
+  await runWithConcurrency(COLLEGE_SEMESTERS, 4, (sem) =>
+    prisma.semester.upsert({
+      where: { id: sem.id },
+      update: { name: sem.name, number: sem.number, start_date: day(sem.start_date), end_date: day(sem.end_date), is_active: sem.is_active },
+      create: {
+        id: sem.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        program_id: "prog-btech-cse-001",
+        name: sem.name,
+        number: sem.number,
+        start_date: day(sem.start_date),
+        end_date: day(sem.end_date),
+        is_active: sem.is_active,
+      },
+    }),
+  );
+
+  // College teachers
+  await runWithConcurrency(COLLEGE_TEACHERS, 4, (teacher) =>
+    prisma.teacher.upsert({
+      where: { id: teacher.id },
+      update: { name: teacher.name, assigned_class: null, email: teacher.email, password_hash: createHash("sha256").update(teacher.password).digest("hex") },
+      create: {
+        id: teacher.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        name: teacher.name,
+        assigned_class: null,
+        email: teacher.email,
+        password_hash: createHash("sha256").update(teacher.password).digest("hex"),
+      },
+    }),
+  );
+
+  // College students
+  await runWithConcurrency(COLLEGE_STUDENTS, 4, (student) =>
+    prisma.student.upsert({
+      where: { id: student.id },
+      update: { name: student.name, class: "", roll_number: student.roll_number, program_id: student.program_id, semester_no: student.semester_no },
+      create: {
+        id: student.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        name: student.name,
+        class: "",
+        roll_number: student.roll_number,
+        program_id: student.program_id,
+        semester_no: student.semester_no,
+      },
+    }),
+  );
+
+  // College guardians
+  await runWithConcurrency(COLLEGE_GUARDIANS, 4, (guardian) =>
+    prisma.guardian.upsert({
+      where: { id: guardian.id },
+      update: { name: guardian.name },
+      create: {
+        id: guardian.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        name: guardian.name,
+        language: guardian.language,
+        telegram_chat_id: null,
+      },
+    }),
+  );
+
+  // College links
+  await runWithConcurrency(COLLEGE_LINKS, 4, (link) =>
+    prisma.guardianStudentLink.upsert({
+      where: { id: link.id },
+      update: { relationship: link.relationship, is_fee_contact: link.is_fee_contact, verified: true },
+      create: {
+        id: link.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        guardian_id: link.guardian_id,
+        student_id: link.student_id,
+        relationship: link.relationship,
+        is_fee_contact: link.is_fee_contact,
+        verified: true,
+      },
+    }),
+  );
+
+  // College activation codes
+  await runWithConcurrency(COLLEGE_ACTIVATION_CODES, 4, (entry) => {
+    const expires_at = new Date(Date.parse(`${DEMO_TODAY}T00:00:00.000Z`) + 30 * 24 * 60 * 60 * 1000);
+    return prisma.activationCode.upsert({
+      where: { id: entry.id },
+      update: { expires_at, used_at: null },
+      create: {
+        id: entry.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        code: entry.code,
+        role: entry.role,
+        guardian_id: entry.guardian_id ?? null,
+        teacher_id: entry.teacher_id ?? null,
+        expires_at,
+        used_at: null,
+      },
+    });
+  });
+
+  // College events
+  await runWithConcurrency(COLLEGE_EVENTS, 4, (event) =>
+    prisma.event.upsert({
+      where: { id: event.id },
+      update: { title: event.title, description: event.description, date: day(event.date) },
+      create: {
+        id: event.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        title: event.title,
+        description: event.description,
+        date: day(event.date),
+      },
+    }),
+  );
+
+  // College drive
+  await runWithConcurrency(COLLEGE_DRIVES, 4, (drive) =>
+    prisma.placementDrive.upsert({
+      where: { id: drive.id },
+      update: { name: drive.name, date: day(drive.date) },
+      create: {
+        id: drive.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        name: drive.name,
+        date: day(drive.date),
+      },
+    }),
+  );
+
+  // College drive criteria
+  await runWithConcurrency(COLLEGE_DRIVE_CRITERIA, 4, (criteria) =>
+    prisma.driveCriteria.upsert({
+      where: { id: criteria.id },
+      update: { min_cgpa: criteria.min_cgpa, max_backlogs: criteria.max_backlogs, required_skills: criteria.required_skills },
+      create: {
+        id: criteria.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        drive_id: criteria.drive_id,
+        min_cgpa: criteria.min_cgpa,
+        max_backlogs: criteria.max_backlogs,
+        required_skills: criteria.required_skills,
+      },
+    }),
+  );
+
+  // College applications
+  await runWithConcurrency(COLLEGE_APPLICATIONS, 4, (app) =>
+    prisma.placementApplication.upsert({
+      where: { id: app.id },
+      update: { status: app.status },
+      create: {
+        id: app.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        drive_id: app.drive_id,
+        student_id: app.student_id,
+        status: app.status,
+      },
+    }),
+  );
+
+  // College outcomes
+  await runWithConcurrency(COLLEGE_OUTCOMES, 4, (outcome) =>
+    prisma.placementOutcome.upsert({
+      where: { id: outcome.id },
+      update: { selected: outcome.selected, company: outcome.company, package: outcome.package },
+      create: {
+        id: outcome.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        application_id: outcome.application_id,
+        selected: outcome.selected,
+        company: outcome.company,
+        package: outcome.package,
+      },
+    }),
+  );
+
+  // College placement profiles
+  await runWithConcurrency(COLLEGE_PLACEMENT_PROFILES, 4, (profile) =>
+    prisma.placementProfile.upsert({
+      where: { id: profile.id },
+      update: { cgpa: profile.cgpa, backlogs: profile.backlogs, skills: profile.skills, readiness_estimate: profile.readiness_estimate },
+      create: {
+        id: profile.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        student_id: profile.student_id,
+        cgpa: profile.cgpa,
+        backlogs: profile.backlogs,
+        skills: profile.skills,
+        readiness_estimate: profile.readiness_estimate,
+      },
+    }),
+  );
+
+  // College semester marks
+  await runWithConcurrency(COLLEGE_SEMESTER_MARKS, 4, (sm) =>
+    prisma.semesterMark.upsert({
+      where: { id: sm.id },
+      update: { sgpa: sm.sgpa, total_credits: sm.total_credits },
+      create: {
+        id: sm.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        student_id: sm.student_id,
+        semester_id: sm.semester_id,
+        course_id: sm.course_id,
+        sgpa: sm.sgpa,
+        total_credits: sm.total_credits,
+      },
+    }),
+  );
 
   // Append-only: insert only, never update or delete.
   await prisma.auditLog.createMany({
