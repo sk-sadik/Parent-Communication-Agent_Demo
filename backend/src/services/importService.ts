@@ -5,6 +5,7 @@ import { read, utils } from "xlsx";
 import { randomUUID } from "node:crypto";
 import { prisma } from "../db/prisma.js";
 import { recordAudit } from "./auditService.js";
+import { getTeacherClassScope, type TeacherClassScope } from "./authorizationService.js";
 import type { ImportType, ImportStatus } from "../generated/prisma/enums.js";
 
 export interface ImportPreviewRow {
@@ -86,14 +87,12 @@ export async function parseImportFile(
       };
     }
 
-    // Validate each row
-    const rows: ImportPreviewRow[] = [];
-    let validCount = 0;
-    let errorCount = 0;
+    // Validate each row: file format first, then class scoping (Phase 2).
+    const rowErrors: string[][] = [];
+    const rawRows: Record<string, unknown>[] = [];
 
     for (let i = 0; i < jsonData.length; i++) {
       const row = jsonData[i] as Record<string, unknown>;
-      const rowNumber = i + 2; // 1-indexed + header
       const errors: string[] = [];
 
       // Type-specific validation
@@ -103,17 +102,23 @@ export async function parseImportFile(
         validateMarksRow(row, errors);
       }
 
-      const valid = errors.length === 0;
-      if (valid) validCount++;
-      else errorCount++;
-
-      rows.push({
-        rowNumber,
-        data: row,
-        error: errors.join("; "),
-        valid,
-      });
+      rawRows.push(row);
+      rowErrors.push(errors);
     }
+
+    await appendClassScopeErrors(instituteId, teacherId, rawRows, rowErrors);
+
+    const rows: ImportPreviewRow[] = rawRows.map((row, index) => {
+      const error = (rowErrors[index] ?? []).join("; ");
+      return {
+        rowNumber: index + 2, // 1-indexed + header
+        data: row,
+        error: error || undefined,
+        valid: error.length === 0,
+      };
+    });
+    const errorCount = rows.filter((row) => !row.valid).length;
+    const validCount = rows.length - errorCount;
 
     // Create import batch (pending approval)
     const batchId = randomUUID();
@@ -176,6 +181,61 @@ export async function parseImportFile(
       error: `Failed to parse file: ${error instanceof Error ? error.message : "Unknown error"}`,
     };
   }
+}
+
+function studentIdOf(row: Record<string, unknown>): string {
+  const value = row.student_id;
+  return value === undefined || value === null ? "" : String(value).trim();
+}
+
+function studentInScope(
+  scope: TeacherClassScope,
+  student: { class_id: string | null; class: string },
+): boolean {
+  if (student.class_id) return scope.classIds.includes(student.class_id);
+  // Legacy rows that the Phase 2 backfill has not reached yet.
+  return scope.classNames.includes(student.class);
+}
+
+/**
+ * Phase 2 class scoping: a teacher may only submit rows for students in the
+ * classes they are assigned to (TeacherClass, with the legacy assigned_class
+ * fallback). Students from another institute or another class are rejected at
+ * preview time and again at approval time.
+ */
+async function appendClassScopeErrors(
+  instituteId: string,
+  teacherId: string,
+  rows: readonly Record<string, unknown>[],
+  rowErrors: string[][],
+): Promise<void> {
+  const ids = [...new Set(rows.map(studentIdOf).filter((id) => id.length > 0))];
+  if (ids.length === 0) return;
+
+  const scope = await getTeacherClassScope(instituteId, teacherId);
+  const students = await prisma.student.findMany({
+    where: { institute_id: instituteId, id: { in: ids } },
+    select: { id: true, class_id: true, class: true },
+  });
+  const byId = new Map(students.map((student) => [student.id, student]));
+
+  rows.forEach((row, index) => {
+    const studentId = studentIdOf(row);
+    if (!studentId) return; // already flagged by the format check
+
+    const errors = rowErrors[index];
+    if (!errors) return;
+    if (errors.some((message) => message.startsWith("student_id"))) return;
+
+    const student = byId.get(studentId);
+    if (!student) {
+      errors.push(`student ${studentId} does not exist in this institute`);
+      return;
+    }
+    if (!studentInScope(scope, student)) {
+      errors.push(`student ${studentId} is not in one of your classes`);
+    }
+  });
 }
 
 function validateAttendanceRow(row: Record<string, unknown>, errors: string[]): void {
@@ -253,26 +313,31 @@ function validateMarksRow(row: Record<string, unknown>, errors: string[]): void 
 }
 
 function parseDate(dateStr: string): Date | null {
-  // Try multiple formats
-  const formats = [
-    /^(\d{4})-(\d{2})-(\d{2})$/, // YYYY-MM-DD
-    /^(\d{2})\/(\d{2})\/(\d{4})$/, // DD/MM/YYYY
-    /^(\d{2})-(\d{2})-(\d{4})$/, // DD-MM-YYYY
-    /^(\d{2})\.(\d{2})\.(\d{4})$/, // DD.MM.YYYY
-  ];
+  const trimmed = dateStr.trim();
 
-  for (const format of formats) {
-    const match = dateStr.match(format);
-    if (match) {
-      if (format === formats[0]) {
-        // YYYY-MM-DD
-        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-      } else {
-        // DD/MM/YYYY or similar
-        return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
-      }
-    }
+  // YYYY-MM-DD
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (iso) return new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
+
+  // SheetJS rewrites date cells with `cellDates: true` + `raw: false` as
+  // M/D/YY (US order), independent of the original layout:
+  // "2026-11-10" and "10/11/2026" both arrive as "11/10/26". Treating that as
+  // month/day is the only reading that round-trips to the intended date.
+  const usShort = /^(\d{1,2})\/(\d{1,2})\/(\d{2})$/.exec(trimmed);
+  if (usShort) {
+    return new Date(
+      Date.UTC(2000 + Number(usShort[3]), Number(usShort[1]) - 1, Number(usShort[2])),
+    );
   }
+
+  // DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY
+  const dayFirst = /^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/.exec(trimmed);
+  if (dayFirst) {
+    return new Date(
+      Date.UTC(Number(dayFirst[3]), Number(dayFirst[2]) - 1, Number(dayFirst[1])),
+    );
+  }
+
   return null;
 }
 
@@ -301,13 +366,33 @@ export async function approveImportBatch(
     orderBy: { row_number: "asc" },
   });
 
+  // Phase 2: re-check class scoping at approval time. A teacher's classes can
+  // change between preview and approval, and ImportRow.data is untrusted input.
+  const scope = await getTeacherClassScope(instituteId, teacherId);
+  const studentIds = [
+    ...new Set(rows.map((row) => studentIdOf(row.data as Record<string, unknown>)).filter(Boolean)),
+  ];
+  const scopedStudents = await prisma.student.findMany({
+    where: { institute_id: instituteId, id: { in: studentIds } },
+    select: { id: true, class_id: true, class: true },
+  });
+  const allowedStudents = new Map(
+    scopedStudents.map((student) => [student.id, studentInScope(scope, student)]),
+  );
+
   let committed = 0;
+  const committedStudentIds = new Set<string>();
   const errors: string[] = [];
 
   if (batch.type === "attendance") {
     for (const row of rows) {
       try {
         const data = row.data as Record<string, unknown>;
+        const studentId = studentIdOf(data);
+        if (!allowedStudents.get(studentId)) {
+          errors.push(`Row ${row.row_number}: student ${studentId} is not in one of your classes`);
+          continue;
+        }
         await prisma.attendance.upsert({
           where: {
             student_id_date: {
@@ -329,6 +414,7 @@ export async function approveImportBatch(
           },
         });
         committed++;
+        committedStudentIds.add(studentId);
       } catch (error) {
         errors.push(`Row ${row.row_number}: ${error instanceof Error ? error.message : "Unknown error"}`);
       }
@@ -337,6 +423,11 @@ export async function approveImportBatch(
     for (const row of rows) {
       try {
         const data = row.data as Record<string, unknown>;
+        const studentId = studentIdOf(data);
+        if (!allowedStudents.get(studentId)) {
+          errors.push(`Row ${row.row_number}: student ${studentId} is not in one of your classes`);
+          continue;
+        }
         await prisma.mark.upsert({
           where: {
             student_id_subject_test_name_semester_id: {
@@ -371,6 +462,7 @@ export async function approveImportBatch(
           },
         });
         committed++;
+        committedStudentIds.add(studentId);
       } catch (error) {
         errors.push(`Row ${row.row_number}: ${error instanceof Error ? error.message : "Unknown error"}`);
       }
@@ -409,8 +501,7 @@ export async function approveImportBatch(
     });
 
     if (institute?.type === "COLLEGE") {
-      const studentIds = [...new Set(rows.map((r) => String((r.data as any).student_id)))];
-      for (const studentId of studentIds) {
+      for (const studentId of committedStudentIds) {
         // Trigger CGPA update (fire and forget)
         import("../services/cgpaService.js").then(({ updateStudentCGPA }) =>
           updateStudentCGPA(instituteId, studentId).catch(() => {})

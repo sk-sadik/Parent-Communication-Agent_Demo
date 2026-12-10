@@ -51,26 +51,37 @@ npm run dev                   # HTTP server + Telegram long polling
 | --- | --- |
 | `DATABASE_URL` | Pooled runtime connection |
 | `DIRECT_URL` | Direct connection for migrations |
+| `TEST_DATABASE_URL` | Dedicated test branch used by Vitest (never the demo branch) |
 | `TELEGRAM_BOT_TOKEN` | BotFather token |
 | `GEMINI_API_KEY` | Google Gen AI key (optional) |
 | `AI_MODEL` | Gemini model name (optional) |
 | `AI_MAX_OUTPUT_TOKENS` | Reply cap (default 600) |
 | `PORT` | HTTP port (default 3000) |
+| `JWT_SECRET` | Signs teacher dashboard tokens |
+| `JWT_EXPIRES_IN` | Teacher token lifetime in seconds (default 86400) |
 
 Check the API: <http://localhost:3000/health>. Only `/health` is exposed.
 
 Important commands (run in `backend/`):
 
 ```powershell
-npm run db:reset      # drop, migrate, seed; prints fresh activation codes
-npm run db:seed       # reseed without dropping (keeps links and saved language)
-npm run demo:codes    # print codes and owners only
-npm run db:summary    # row counts, guardians, codes
-npm test              # Vitest
-npm run ai:eval       # mock AI evaluation
-npm run ai:eval:real  # real Gemini evaluation (needs the key)
-npm run build         # production build
+npm run db:reset       # drop, migrate, seed; prints fresh activation codes
+npm run db:seed        # reseed without dropping (keeps links and saved language)
+npm run demo:codes     # print codes and owners only
+npm run db:summary     # row counts, guardians, codes
+npm test               # Vitest, against TEST_DATABASE_URL
+npm run db:test:migrate # apply migrations to the test branch (safe)
+npm run db:test:reset   # drop + rebuild the test branch, then reseed (destructive)
+npm run ai:eval        # mock AI evaluation
+npm run ai:eval:real   # real Gemini evaluation (needs the key)
+npm run build          # production build
 ```
+
+Branch policy: the app runs from `DATABASE_URL` (the dev-split branch) and Prisma
+CLI migrations use `DIRECT_URL` on that same branch. The Vitest suite uses
+`TEST_DATABASE_URL` only and refuses to start if it equals the app database. A
+migration is never applied to the production branch; `db:test:reset` drops the
+test schema, so run it yourself or consent explicitly.
 
 ## Security and demo boundaries
 

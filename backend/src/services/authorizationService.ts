@@ -31,6 +31,8 @@ export interface ResolvedTeacher {
   instituteId: string;
   name: string;
   assignedClasses: string[];
+  /** Phase 2: class ids from TeacherClass, when the caller resolved them. */
+  classIds?: string[];
 }
 
 export type ResolvedActor = ResolvedGuardian | ResolvedTeacher;
@@ -197,11 +199,28 @@ export interface ClassTeacher {
 /**
  * The teacher responsible for a class, always inside one institute. Used to
  * route a parent's escalation; no other class's teacher can match.
+ *
+ * Phase 2: TeacherClass is the source of truth. Teacher.assigned_class is still
+ * read as a fallback for rows that predate the backfill.
  */
 export async function getTeacherForClass(
   instituteId: string,
   className: string,
 ): Promise<ClassTeacher | null> {
+  const link = await prisma.teacherClass.findFirst({
+    where: { institute_id: instituteId, class: { name: className } },
+    include: { teacher: true },
+    orderBy: { created_at: "asc" },
+  });
+
+  if (link) {
+    return {
+      id: link.teacher.id,
+      name: link.teacher.name,
+      assignedClass: className,
+    };
+  }
+
   const teacher = await prisma.teacher.findFirst({
     where: { institute_id: instituteId, assigned_class: className },
     orderBy: { created_at: "asc" },
@@ -256,5 +275,79 @@ export function createResolvedTeacherFromJwt(payload: {
     instituteId: payload.instituteId,
     name: payload.name,
     assignedClasses: payload.assignedClass ? [payload.assignedClass] : [],
+  };
+}
+
+export interface TeacherClassScope {
+  classIds: string[];
+  classNames: string[];
+}
+
+/**
+ * The classes a teacher is responsible for, resolved from TeacherClass and
+ * scoped to one institute. Falls back to the legacy Teacher.assigned_class
+ * string when a teacher has no TeacherClass rows yet (pre-Phase 2 data).
+ *
+ * This is read on every dashboard request instead of being trusted from the
+ * JWT: a class assignment change takes effect immediately, and a stale token
+ * cannot widen a teacher's scope.
+ */
+export async function getTeacherClassScope(
+  instituteId: string,
+  teacherId: string,
+): Promise<TeacherClassScope> {
+  const links = await prisma.teacherClass.findMany({
+    where: { institute_id: instituteId, teacher_id: teacherId },
+    include: { class: { select: { id: true, name: true } } },
+  });
+
+  if (links.length > 0) {
+    return {
+      classIds: [...new Set(links.map((link) => link.class_id))].sort(),
+      classNames: [...new Set(links.map((link) => link.class.name))].sort(),
+    };
+  }
+
+  const teacher = await prisma.teacher.findFirst({
+    where: { id: teacherId, institute_id: instituteId },
+    select: { assigned_class: true },
+  });
+  const legacyClass = teacher?.assigned_class;
+  if (!legacyClass) return { classIds: [], classNames: [] };
+
+  const cls = await prisma.class.findFirst({
+    where: { institute_id: instituteId, name: legacyClass },
+    select: { id: true },
+  });
+
+  return {
+    classIds: cls ? [cls.id] : [],
+    classNames: [legacyClass],
+  };
+}
+
+/**
+ * ResolvedTeacher built from a verified JWT payload, with the teacher's current
+ * classes attached. Services that already accept ResolvedTeacher (announcements,
+ * escalations, fee reminders) therefore see every class the teacher owns.
+ */
+export async function resolveTeacherActorFromJwt(payload: {
+  teacherId: string;
+  instituteId: string;
+  name: string;
+  assignedClass?: string;
+}): Promise<ResolvedTeacher> {
+  const scope = await getTeacherClassScope(payload.instituteId, payload.teacherId);
+  return {
+    kind: "teacher",
+    teacherId: payload.teacherId,
+    instituteId: payload.instituteId,
+    name: payload.name,
+    // Keep the legacy claim in the list when TeacherClass has no rows yet.
+    assignedClasses:
+      scope.classNames.length > 0
+        ? scope.classNames
+        : createResolvedTeacherFromJwt(payload).assignedClasses,
+    classIds: scope.classIds,
   };
 }

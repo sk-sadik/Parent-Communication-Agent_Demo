@@ -8,7 +8,7 @@ import { recordAudit } from "../services/auditService.js";
 import { listOpenEscalations, getOpenEscalationForTeacher, replyToEscalation } from "../services/escalationWorkflowService.js";
 import { approveAndDeliverAnnouncement, createAnnouncementDraft, editAnnouncementDraft, getEditableDraft, rejectAnnouncementDraft, listAnnouncementsForTeacher } from "../services/announcementService.js";
 import type { NotificationChannel } from "../notifications/channel.js";
-import { createResolvedTeacherFromJwt } from "../services/authorizationService.js";
+import { getTeacherClassScope, resolveTeacherActorFromJwt } from "../services/authorizationService.js";
 
 const replyEscalationSchema = z.object({
   text: z.string().min(1).max(1000),
@@ -67,18 +67,32 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
     request.teacher = teacher;
   };
 
-  // Get teacher profile and assigned class
+  // Get teacher profile and assigned classes
   app.get("/api/teacher/profile", { preHandler: verifyTeacher }, async (request, reply) => {
     const teacher = request.teacher!;
-    return reply.send({ ok: true, teacher });
+    const scope = await getTeacherClassScope(teacher.instituteId, teacher.teacherId);
+    return reply.send({
+      ok: true,
+      teacher: { ...teacher, classes: scope.classNames, classIds: scope.classIds },
+    });
   });
 
   // Get dashboard stats
   app.get("/api/teacher/stats", { preHandler: verifyTeacher }, async (request, reply) => {
     const teacher = request.teacher!;
+    const scope = await getTeacherClassScope(teacher.instituteId, teacher.teacherId);
 
-    if (!teacher.assignedClass) {
-      return reply.send({ ok: true, stats: { openEscalations: 0, pendingAnnouncements: 0, studentsInClass: 0 } });
+    if (scope.classNames.length === 0) {
+      return reply.send({
+        ok: true,
+        stats: {
+          openEscalations: 0,
+          pendingAnnouncements: 0,
+          studentsInClass: 0,
+          assignedClass: null,
+          classes: [],
+        },
+      });
     }
 
     const [openEscalations, pendingAnnouncements, studentsInClass] = await Promise.all([
@@ -86,20 +100,20 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
         where: {
           institute_id: teacher.instituteId,
           status: "open",
-          student: { class: teacher.assignedClass },
+          student: { class: { in: scope.classNames } },
         },
       }),
       prisma.announcement.count({
         where: {
           institute_id: teacher.instituteId,
-          class: teacher.assignedClass,
+          class: { in: scope.classNames },
           status: "draft",
         },
       }),
       prisma.student.count({
         where: {
           institute_id: teacher.instituteId,
-          class: teacher.assignedClass,
+          class: { in: scope.classNames },
         },
       }),
     ]);
@@ -110,7 +124,8 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
         openEscalations,
         pendingAnnouncements,
         studentsInClass,
-        assignedClass: teacher.assignedClass,
+        assignedClass: scope.classNames[0] ?? null,
+        classes: scope.classNames,
       },
     });
   });
@@ -119,7 +134,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
   app.get("/api/teacher/escalations", { preHandler: verifyTeacher }, async (request, reply) => {
     const teacher = request.teacher!;
 
-    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+    const resolvedTeacher = await resolveTeacherActorFromJwt(teacher);
     const escalations = await listOpenEscalations(resolvedTeacher);
 
     return reply.send({ ok: true, escalations });
@@ -130,7 +145,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
     const teacher = request.teacher!;
     const { escalationId } = request.params as { escalationId: string };
 
-    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+    const resolvedTeacher = await resolveTeacherActorFromJwt(teacher);
     const escalation = await getOpenEscalationForTeacher(resolvedTeacher, escalationId);
 
     if (!escalation) {
@@ -149,7 +164,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
       const { escalationId } = request.params;
       const { text } = request.body;
 
-      const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+      const resolvedTeacher = await resolveTeacherActorFromJwt(teacher);
 
       // Create a minimal channel that doesn't send Telegram messages (dashboard replies via API)
       const dashboardChannel: NotificationChannel = {
@@ -173,19 +188,23 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
     }
   );
 
-  // List announcements for teacher's class
+  // List announcements for the teacher's classes
   app.get("/api/teacher/announcements", { preHandler: verifyTeacher }, async (request, reply) => {
     const teacher = request.teacher!;
+    const scope = await getTeacherClassScope(teacher.instituteId, teacher.teacherId);
 
-    if (!teacher.assignedClass) {
+    if (scope.classNames.length === 0) {
       return reply.send({ ok: true, announcements: [] });
     }
 
-    const announcements = await listAnnouncementsForTeacher(
-      teacher.instituteId,
-      teacher.teacherId,
-      teacher.assignedClass
+    const lists = await Promise.all(
+      scope.classNames.map((className) =>
+        listAnnouncementsForTeacher(teacher.instituteId, teacher.teacherId, className),
+      ),
     );
+    const announcements = lists
+      .flat()
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
     return reply.send({ ok: true, announcements });
   });
@@ -198,11 +217,11 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
       const teacher = request.teacher!;
       const { text } = request.body;
 
-      if (!teacher.assignedClass) {
+      const resolvedTeacher = await resolveTeacherActorFromJwt(teacher);
+      if (resolvedTeacher.assignedClasses.length === 0) {
         return reply.code(400).send({ ok: false, error: "No class assigned" });
       }
 
-      const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
       const result = await createAnnouncementDraft(resolvedTeacher, text);
 
       if (!result.ok) {
@@ -218,7 +237,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
     const teacher = request.teacher!;
     const { announcementId } = request.params as { announcementId: string };
 
-    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+    const resolvedTeacher = await resolveTeacherActorFromJwt(teacher);
     const result = await getEditableDraft(resolvedTeacher, announcementId);
 
     if (!result.ok) {
@@ -237,7 +256,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
       const { announcementId } = request.params;
       const { text } = request.body;
 
-      const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+      const resolvedTeacher = await resolveTeacherActorFromJwt(teacher);
       const result = await editAnnouncementDraft(resolvedTeacher, announcementId, text);
 
       if (!result.ok) {
@@ -253,7 +272,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
     const teacher = request.teacher!;
     const { announcementId } = request.params as { announcementId: string };
 
-    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+    const resolvedTeacher = await resolveTeacherActorFromJwt(teacher);
 
     // Use the real TelegramChannel for delivery
     // Import it dynamically to avoid circular dependencies
@@ -280,7 +299,7 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
     const teacher = request.teacher!;
     const { announcementId } = request.params as { announcementId: string };
 
-    const resolvedTeacher = createResolvedTeacherFromJwt(teacher);
+    const resolvedTeacher = await resolveTeacherActorFromJwt(teacher);
     const result = await rejectAnnouncementDraft(resolvedTeacher, announcementId);
 
     if (!result.ok) {
@@ -290,18 +309,19 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
     return reply.send({ ok: true });
   });
 
-  // List students in teacher's class
+  // List students in the teacher's classes
   app.get("/api/teacher/students", { preHandler: verifyTeacher }, async (request, reply) => {
     const teacher = request.teacher!;
+    const scope = await getTeacherClassScope(teacher.instituteId, teacher.teacherId);
 
-    if (!teacher.assignedClass) {
+    if (scope.classNames.length === 0) {
       return reply.send({ ok: true, students: [] });
     }
 
     const students = await prisma.student.findMany({
       where: {
         institute_id: teacher.instituteId,
-        class: teacher.assignedClass,
+        class: { in: scope.classNames },
       },
       orderBy: { name: "asc" },
       include: {
@@ -327,12 +347,13 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
   app.get("/api/teacher/students/:studentId", { preHandler: verifyTeacher }, async (request, reply) => {
     const teacher = request.teacher!;
     const { studentId } = request.params as { studentId: string };
+    const scope = await getTeacherClassScope(teacher.instituteId, teacher.teacherId);
 
     const student = await prisma.student.findFirst({
       where: {
         id: studentId,
         institute_id: teacher.instituteId,
-        class: teacher.assignedClass,
+        class: { in: scope.classNames },
       },
       include: {
         links: {

@@ -131,6 +131,15 @@ model Institute {
   import_batches     ImportBatch[]
   teacher_sessions   TeacherSession[]
   semester_marks     SemesterMark[]
+  // Phase 2 (SCHOOL only)
+  classes            Class[]
+  sections           Section[]
+  subjects           Subject[]
+  teacher_classes    TeacherClass[]
+  assessments        Assessment[]
+  assessment_results AssessmentResult[]
+  homework           Homework[]
+  classroom_reports  ClassroomReport[]
 
   @@map("institute")
 }
@@ -152,9 +161,15 @@ model Teacher {
   created_escalations    Escalation[] @relation("EscalationCreatedByTeacher")
   replied_escalations    Escalation[] @relation("EscalationRepliedByTeacher")
   assigned_escalations   Escalation[] @relation("EscalationAssignedTeacher")
+  // Phase 2: the real class assignment. Teacher.assigned_class is kept for now
+  // and is still read as a fallback until the dashboard fully uses TeacherClass.
+  teacher_classes        TeacherClass[]
+  homework               Homework[]
+  classroom_reports      ClassroomReport[]
 
   @@index([institute_id, assigned_class])
   @@unique([institute_id, email])
+  @@unique([id, institute_id])
   @@map("teacher")
 }
 
@@ -201,8 +216,15 @@ model Student {
   fee_reminders   FeeReminder[]
   escalations     Escalation[]
   semester_marks  SemesterMark[]
+  // Phase 2 school relations. NoAction: deleting a class/section must never
+  // delete or null a student (institute_id is part of the key and NOT NULL).
+  className       Class?                @relation("StudentClass", fields: [class_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
+  section         Section?              @relation(fields: [section_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
+  assessment_results AssessmentResult[]
+  classroom_reports  ClassroomReport[]
 
   @@unique([institute_id, class, roll_number])
+  @@unique([id, institute_id])
   @@index([institute_id])
   @@map("student")
 }
@@ -311,6 +333,8 @@ model Mark {
   institute_id String
   student_id   String
   subject      String
+  // Phase 2: link to the school Subject row. The legacy `subject` string stays.
+  subject_id   String?
   test_name    String
   score        Int
   max_score    Int
@@ -325,9 +349,11 @@ model Mark {
   student        Student   @relation(fields: [student_id], references: [id], onDelete: Cascade)
   semester       Semester? @relation(fields: [semester_id], references: [id], onDelete: SetNull)
   import_batch   ImportBatch? @relation(fields: [import_batch_id], references: [id], onDelete: SetNull)
+  subject_ref    Subject?  @relation(fields: [subject_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([student_id, subject, test_name, semester_id])
   @@index([institute_id, student_id, date])
+  @@index([institute_id, subject_id])
   @@index([semester_id])
   @@index([import_batch_id])
   @@map("marks")
@@ -514,4 +540,193 @@ model AuditLog {
   @@index([institute_id, created_at])
   @@index([actor_type, actor_id])
   @@map("audit_log")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 — SCHOOL-only tables.
+//
+// Every table is institute-scoped, indexed on institute_id and joins its parent
+// with a composite foreign key (institute_id, parent_id). A row therefore can
+// never point at another institute's class, section, subject, student or
+// teacher, even if a buggy service layer forgets to filter.
+//
+// The migration also installs `enforce_institute_type()` and a BEFORE
+// INSERT/UPDATE trigger on each of these tables: rows are rejected unless the
+// institute's type is SCHOOL. Phase 3 reuses the same function for COLLEGE.
+// ---------------------------------------------------------------------------
+
+model Class {
+  id           String   @id
+  institute_id String
+  // Human label, e.g. "5A". This is the value the legacy Student.class column
+  // holds, so the Phase 2 backfill can match rows exactly.
+  name         String
+  grade_level  Int?
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute         Institute         @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  sections          Section[]
+  subjects          Subject[]
+  students          Student[]         @relation("StudentClass")
+  teacher_classes   TeacherClass[]
+  assessments       Assessment[]
+  homework          Homework[]
+  classroom_reports ClassroomReport[]
+
+  @@unique([institute_id, name])
+  // Required as the target of the composite (institute-scoped) foreign keys.
+  @@unique([id, institute_id])
+  @@index([institute_id])
+  @@map("class")
+}
+
+model Section {
+  id           String   @id
+  institute_id String
+  class_id     String
+  name         String
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute       Institute       @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  class           Class           @relation(fields: [class_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  students        Student[]
+  teacher_classes TeacherClass[]
+
+  @@unique([institute_id, class_id, name])
+  @@unique([id, institute_id])
+  @@index([institute_id])
+  @@index([institute_id, class_id])
+  @@map("section")
+}
+
+model Subject {
+  id           String   @id
+  institute_id String
+  class_id     String
+  name         String
+  code         String?
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute   Institute    @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  class       Class        @relation(fields: [class_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  marks       Mark[]
+  assessments Assessment[]
+  homework    Homework[]
+
+  @@unique([institute_id, class_id, name])
+  @@unique([id, institute_id])
+  @@index([institute_id])
+  @@index([institute_id, class_id])
+  @@map("subject")
+}
+
+// Teacher <-> class (and optionally section). Replaces the single
+// Teacher.assigned_class string, which is kept and still read as a fallback.
+model TeacherClass {
+  id           String   @id
+  institute_id String
+  teacher_id   String
+  class_id     String
+  section_id   String?
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  teacher   Teacher   @relation(fields: [teacher_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  class     Class     @relation(fields: [class_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  section   Section?  @relation(fields: [section_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([institute_id, teacher_id, class_id, section_id])
+  @@index([institute_id])
+  @@index([institute_id, class_id])
+  @@index([institute_id, teacher_id])
+  @@map("teacher_class")
+}
+
+model Assessment {
+  id              String   @id
+  institute_id    String
+  class_id        String
+  subject_id      String?
+  name            String
+  // Free-form on purpose: "unit_test", "project", "oral", ...
+  assessment_type String?
+  max_score       Int      @default(100)
+  date            DateTime @db.Date
+  created_at      DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute          @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  class     Class              @relation(fields: [class_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  subject   Subject?           @relation(fields: [subject_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
+  results   AssessmentResult[]
+
+  @@unique([institute_id, class_id, subject_id, name, date])
+  @@unique([id, institute_id])
+  @@index([institute_id])
+  @@index([institute_id, class_id, date])
+  @@map("assessment")
+}
+
+model AssessmentResult {
+  id            String   @id
+  institute_id  String
+  assessment_id String
+  student_id    String
+  score         Decimal? @db.Decimal(6, 2)
+  // Either a percentage or a letter grade must be present (DB CHECK).
+  percentage    Decimal? @db.Decimal(5, 2)
+  grade         String?
+  created_at    DateTime @default(now()) @db.Timestamptz(3)
+
+  institute  Institute  @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  assessment Assessment @relation(fields: [assessment_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  student    Student    @relation(fields: [student_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([assessment_id, student_id])
+  @@index([institute_id])
+  @@index([institute_id, student_id])
+  @@map("assessment_result")
+}
+
+model Homework {
+  id           String   @id
+  institute_id String
+  class_id     String
+  subject_id   String?
+  teacher_id   String?
+  title        String
+  description  String?
+  due_date     DateTime @db.Date
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  class     Class     @relation(fields: [class_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  subject   Subject?  @relation(fields: [subject_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
+  teacher   Teacher?  @relation(fields: [teacher_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([institute_id])
+  @@index([institute_id, class_id, due_date])
+  @@map("homework")
+}
+
+model ClassroomReport {
+  id           String   @id
+  institute_id String
+  class_id     String
+  // Null for a whole-class report; set for a per-student observation.
+  student_id   String?
+  teacher_id   String?
+  title        String
+  body         String
+  status       String   @default("draft")
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  class     Class     @relation(fields: [class_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  student   Student?  @relation(fields: [student_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
+  teacher   Teacher?  @relation(fields: [teacher_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([institute_id])
+  @@index([institute_id, class_id, created_at])
+  @@index([institute_id, student_id])
+  @@map("classroom_report")
 }

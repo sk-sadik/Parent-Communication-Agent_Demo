@@ -223,8 +223,79 @@ export async function seed(): Promise<void> {
     create: { id: INSTITUTE_ID, name: "Sunrise Public School (demo)", type: "SCHOOL" },
   });
 
-  await runWithConcurrency(TEACHERS, 4, (teacher) =>
-    prisma.teacher.upsert({
+  // Phase 2: the school structure behind the legacy string columns.
+  // Classes are derived from the Student.class / Teacher.assigned_class labels,
+  // sections from the trailing letter ("5A" -> "A"), and subjects from the
+  // fixed SUBJECTS list. The migration backfills the same shape on an existing
+  // database; the seed builds it on a fresh one. Rows are matched on their
+  // natural keys so both paths converge without duplicate classes.
+  const classIds = new Map<string, string>();
+  const sectionIds = new Map<string, string>();
+  const subjectIds = new Map<string, string>();
+  const sectionNameOf = (className: string): string =>
+    /[A-Za-z]+$/.exec(className)?.[0] ?? "A";
+  const gradeLevelOf = (className: string): number | null => {
+    const digits = /^\d+/.exec(className)?.[0];
+    return digits ? Number(digits) : null;
+  };
+
+  for (const className of [
+    ...new Set([...STUDENTS.map((student) => student.class), ...TEACHERS.map((teacher) => teacher.assigned_class)]),
+  ].sort()) {
+    const cls = await prisma.class.upsert({
+      where: { institute_id_name: { institute_id: INSTITUTE_ID, name: className } },
+      update: { grade_level: gradeLevelOf(className) },
+      create: {
+        id: `cls-${slug(className)}`,
+        institute_id: INSTITUTE_ID,
+        name: className,
+        grade_level: gradeLevelOf(className),
+      },
+    });
+    classIds.set(className, cls.id);
+
+    const sectionName = sectionNameOf(className);
+    const section = await prisma.section.upsert({
+      where: {
+        institute_id_class_id_name: {
+          institute_id: INSTITUTE_ID,
+          class_id: cls.id,
+          name: sectionName,
+        },
+      },
+      update: {},
+      create: {
+        id: `sec-${slug(className)}-${slug(sectionName)}`,
+        institute_id: INSTITUTE_ID,
+        class_id: cls.id,
+        name: sectionName,
+      },
+    });
+    sectionIds.set(className, section.id);
+
+    for (const subject of SUBJECTS) {
+      const row = await prisma.subject.upsert({
+        where: {
+          institute_id_class_id_name: {
+            institute_id: INSTITUTE_ID,
+            class_id: cls.id,
+            name: subject,
+          },
+        },
+        update: {},
+        create: {
+          id: `sub-${slug(className)}-${slug(subject)}`,
+          institute_id: INSTITUTE_ID,
+          class_id: cls.id,
+          name: subject,
+        },
+      });
+      subjectIds.set(`${cls.id}|${subject}`, row.id);
+    }
+  }
+
+  await runWithConcurrency(TEACHERS, 4, async (teacher) => {
+    await prisma.teacher.upsert({
       where: { id: teacher.id },
       update: { name: teacher.name, assigned_class: teacher.assigned_class, email: teacher.email, password_hash: createHash("sha256").update(teacher.password).digest("hex") },
       create: {
@@ -235,19 +306,44 @@ export async function seed(): Promise<void> {
         email: teacher.email,
         password_hash: createHash("sha256").update(teacher.password).digest("hex"),
       },
-    }),
-  );
+    });
+
+    // Phase 2: TeacherClass is the source of truth for class scoping.
+    const classId = classIds.get(teacher.assigned_class);
+    if (!classId) return;
+    const existing = await prisma.teacherClass.findFirst({
+      where: { institute_id: INSTITUTE_ID, teacher_id: teacher.id, class_id: classId },
+    });
+    if (existing) return;
+    await prisma.teacherClass.create({
+      data: {
+        id: `tc-${teacher.id}-${classId}`,
+        institute_id: INSTITUTE_ID,
+        teacher_id: teacher.id,
+        class_id: classId,
+        section_id: sectionIds.get(teacher.assigned_class) ?? null,
+      },
+    });
+  });
 
   await runWithConcurrency(STUDENTS, 4, (student) =>
     prisma.student.upsert({
       where: { id: student.id },
-      update: { name: student.name, class: student.class, roll_number: student.roll_number },
+      update: {
+        name: student.name,
+        class: student.class,
+        roll_number: student.roll_number,
+        class_id: classIds.get(student.class) ?? null,
+        section_id: sectionIds.get(student.class) ?? null,
+      },
       create: {
         id: student.id,
         institute_id: INSTITUTE_ID,
         name: student.name,
         class: student.class,
         roll_number: student.roll_number,
+        class_id: classIds.get(student.class) ?? null,
+        section_id: sectionIds.get(student.class) ?? null,
       },
     }),
   );
@@ -349,14 +445,18 @@ export async function seed(): Promise<void> {
 
   await runWithConcurrency(markRows, 8, async (row) => {
     if (row.score === undefined) return;
+    const student = STUDENTS.find((candidate) => candidate.id === row.student_id);
+    const classId = student ? classIds.get(student.class) : undefined;
+    const subjectId = classId ? subjectIds.get(`${classId}|${row.subject}`) ?? null : null;
     await prisma.mark.upsert({
       where: { id: row.id },
-      update: { score: row.score, max_score: 100, date: day(row.date) },
+      update: { score: row.score, max_score: 100, date: day(row.date), subject_id: subjectId },
       create: {
         id: row.id,
         institute_id: INSTITUTE_ID,
         student_id: row.student_id,
         subject: row.subject,
+        subject_id: subjectId,
         test_name: row.test_name,
         score: row.score,
         max_score: 100,
