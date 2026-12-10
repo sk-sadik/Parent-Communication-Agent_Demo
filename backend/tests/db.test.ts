@@ -25,7 +25,11 @@ async function counts() {
     prisma.activationCode.count(),
     prisma.attendance.count(),
     prisma.mark.count(),
-    prisma.announcement.count(),
+    // Announcements are also created by the dashboard/bot during a demo, so
+    // count only the three the seed itself owns (fixture-based, drift-proof).
+    prisma.announcement.count({
+      where: { id: { in: ["ann-5a-sports", "ann-5a-exam", "ann-6a-draft"] } },
+    }),
     prisma.fee.count(),
     // Escalations are created by real bot usage too, so count only the two the
     // seed itself owns.
