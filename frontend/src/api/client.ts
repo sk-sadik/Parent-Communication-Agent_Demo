@@ -230,9 +230,32 @@ export interface AssistantStatusResponse {
   attributes: AttributeItem[];
 }
 
+export interface FaqEntry {
+  id: number;
+  category: string;
+  question: string;
+  answer: string;
+  keywords: string[];
+}
+
+export interface FaqCategoryGroup {
+  category: string;
+  items: FaqEntry[];
+}
+
+export interface FaqListResponse {
+  items: FaqEntry[];
+  categories: FaqCategoryGroup[];
+}
+
 export interface AssistantChatResponse {
   configured: boolean;
   answer: string;
+  source?: "database" | "llm" | "builtin";
+  faq_id?: number | null;
+  question?: string;
+  llm_unavailable?: boolean;
+  offline_suggestions?: Array<{ id: number; question: string }>;
   based_on?: string[];
   tool_calls_made: Array<{
     name: string;

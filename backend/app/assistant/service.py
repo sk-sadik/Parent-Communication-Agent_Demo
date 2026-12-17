@@ -1,12 +1,20 @@
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.assistant.faq import get_offline_suggestions, match_faq
 from app.assistant.tools import aggregate, get_student, list_attributes, query_students
 from app.llm.base import LLMProvider
+from app.models import ClassRoom, Student
 
 MAX_TOOL_ROUNDS = 5
 MAX_HISTORY_TURNS = 10
+
+OFFLINE_FALLBACK_MESSAGE = (
+    "I could not reach the language model and I have no built-in answer for this. "
+    "These questions are available offline:"
+)
 
 TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
@@ -220,19 +228,119 @@ def _collect_based_on(
             _add(attr, arguments.get("period_label"))
 
 
+def _needs_stored_records(
+    db: Session,
+    teacher_id: int,
+    messages: list[dict[str, str]],
+    attributes: list[dict[str, Any]],
+) -> bool:
+    """Heuristic check for whether the message refers to stored student/class records."""
+    latest = ""
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            latest = (m.get("content") or "").lower()
+            break
+    if not latest:
+        return False
+
+    record_cues = (
+        "who has",
+        "which student",
+        "which students",
+        "how many student",
+        "average",
+        "highest",
+        "lowest",
+        "top ",
+        "above ",
+        "below ",
+        "greater than",
+        "less than",
+        "student ",
+        "students ",
+        "stored parameter",
+        "parameters stored",
+        "fee status",
+        "library fine",
+        "sports grade",
+        "parent-",
+        "stu0",
+        "bus route",
+    )
+    if any(cue in latest for cue in record_cues):
+        return True
+
+    for attr in attributes:
+        if not attr.get("is_core"):
+            if attr["key"].replace("_", " ") in latest or attr["label"].lower() in latest:
+                return True
+
+    # Check if any student code or full/first name in this teacher's classes is mentioned
+    students = db.execute(
+        select(Student.student_code, Student.full_name)
+        .join(ClassRoom, Student.class_id == ClassRoom.id)
+        .where(ClassRoom.teacher_id == teacher_id)
+    ).all()
+    for code, full_name in students:
+        if code and code.lower() in latest:
+            return True
+        if full_name and full_name.lower() in latest:
+            return True
+        first = (full_name or "").strip().split(" ")[0].lower()
+        if len(first) >= 3 and first in latest:
+            return True
+
+    return False
+
+
+def _offline_faq_response(
+    last_user_message: str,
+    configured: bool,
+    llm_unavailable: bool,
+) -> dict[str, Any]:
+    matched = match_faq(last_user_message)
+    if matched is not None:
+        return {
+            "configured": configured,
+            "answer": matched["answer"],
+            "source": "builtin",
+            "faq_id": matched["id"],
+            "llm_unavailable": llm_unavailable,
+            "offline_suggestions": [],
+            "tool_calls_made": [],
+            "based_on": [],
+        }
+
+    return {
+        "configured": configured,
+        "answer": OFFLINE_FALLBACK_MESSAGE,
+        "source": "builtin",
+        "faq_id": None,
+        "llm_unavailable": llm_unavailable,
+        "offline_suggestions": get_offline_suggestions(5),
+        "tool_calls_made": [],
+        "based_on": [],
+    }
+
+
 def run_assistant_chat(
     db: Session,
     teacher_id: int,
     messages: list[dict[str, str]],
     llm_provider: LLMProvider | None,
 ) -> dict[str, Any]:
+    last_user_message = ""
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            last_user_message = m.get("content") or ""
+            break
+
     if llm_provider is None:
-        return {
-            "configured": False,
-            "answer": "Assistant needs an API key",
-            "tool_calls_made": [],
-            "based_on": [],
-        }
+        return _offline_faq_response(
+            last_user_message=last_user_message,
+            configured=False,
+            llm_unavailable=False,
+        )
 
     attrs = list_attributes(db, teacher_id)["attributes"]
     system_prompt = build_system_prompt(attrs)
@@ -244,61 +352,79 @@ def run_assistant_chat(
     tool_calls_made: list[dict[str, Any]] = []
     based_on: list[str] = []
 
-    for _ in range(MAX_TOOL_ROUNDS):
-        resp = llm_provider.tool_call(
-            system_prompt=system_prompt,
-            messages=conversation,
-            tools=TOOL_SCHEMAS,
-        )
+    use_tools = _needs_stored_records(db, teacher_id, recent_messages, attrs)
+    active_tools = TOOL_SCHEMAS if use_tools else []
 
-        if not resp.tool_calls:
-            return {
-                "configured": True,
-                "answer": resp.text or "No response generated.",
-                "tool_calls_made": tool_calls_made,
-                "based_on": based_on,
-            }
-
-        conversation.append(
-            {
-                "role": "assistant",
-                "content": resp.text or "",
-                "raw_parts": resp.raw_parts,
-                "tool_calls": [
-                    {
-                        "id": tc.id,
-                        "name": tc.name,
-                        "arguments": tc.arguments,
-                        "thought_signature": tc.thought_signature,
-                    }
-                    for tc in resp.tool_calls
-                ],
-            }
-        )
-
-        for tc in resp.tool_calls:
-            result = execute_tool(db, teacher_id, tc.name, tc.arguments)
-            tool_calls_made.append(
-                {"name": tc.name, "arguments": tc.arguments, "result": result}
+    try:
+        for _ in range(MAX_TOOL_ROUNDS):
+            resp = llm_provider.tool_call(
+                system_prompt=system_prompt,
+                messages=conversation,
+                tools=active_tools,
             )
-            _collect_based_on(tc.name, tc.arguments, result, based_on)
+
+            if not resp.tool_calls:
+                return {
+                    "configured": True,
+                    "answer": resp.text or "No response generated.",
+                    "source": "database" if tool_calls_made else "llm",
+                    "faq_id": None,
+                    "llm_unavailable": False,
+                    "offline_suggestions": [],
+                    "tool_calls_made": tool_calls_made,
+                    "based_on": based_on,
+                }
+
             conversation.append(
                 {
-                    "role": "tool",
-                    "name": tc.name,
-                    "result": result,
+                    "role": "assistant",
+                    "content": resp.text or "",
+                    "raw_parts": resp.raw_parts,
+                    "tool_calls": [
+                        {
+                            "id": tc.id,
+                            "name": tc.name,
+                            "arguments": tc.arguments,
+                            "thought_signature": tc.thought_signature,
+                        }
+                        for tc in resp.tool_calls
+                    ],
                 }
             )
 
-    # Final synthesis pass without tools after reaching MAX_TOOL_ROUNDS
-    final_resp = llm_provider.tool_call(
-        system_prompt=system_prompt,
-        messages=conversation,
-        tools=[],
-    )
-    return {
-        "configured": True,
-        "answer": final_resp.text or "Reached maximum tool-calling rounds without a final summary.",
-        "tool_calls_made": tool_calls_made,
-        "based_on": based_on,
-    }
+            for tc in resp.tool_calls:
+                result = execute_tool(db, teacher_id, tc.name, tc.arguments)
+                tool_calls_made.append(
+                    {"name": tc.name, "arguments": tc.arguments, "result": result}
+                )
+                _collect_based_on(tc.name, tc.arguments, result, based_on)
+                conversation.append(
+                    {
+                        "role": "tool",
+                        "name": tc.name,
+                        "result": result,
+                    }
+                )
+
+        final_resp = llm_provider.tool_call(
+            system_prompt=system_prompt,
+            messages=conversation,
+            tools=[],
+        )
+        return {
+            "configured": True,
+            "answer": final_resp.text
+            or "Reached maximum tool-calling rounds without a final summary.",
+            "source": "database" if tool_calls_made else "llm",
+            "faq_id": None,
+            "llm_unavailable": False,
+            "offline_suggestions": [],
+            "tool_calls_made": tool_calls_made,
+            "based_on": based_on,
+        }
+    except Exception:
+        return _offline_faq_response(
+            last_user_message=last_user_message,
+            configured=True,
+            llm_unavailable=True,
+        )

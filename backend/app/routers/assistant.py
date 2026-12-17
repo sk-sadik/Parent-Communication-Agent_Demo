@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.assistant.faq import FAQ_ENTRIES, get_faq_by_id, get_faq_grouped
 from app.assistant.service import get_suggested_questions, run_assistant_chat
 from app.assistant.tools import list_attributes
 from app.auth import get_current_teacher
@@ -31,10 +32,46 @@ def assistant_status(
     groups = get_suggested_questions(db, teacher.id)
     return {
         "configured": provider is not None,
-        "message": None if provider is not None else "Assistant needs an API key",
+        "message": (
+            None
+            if provider is not None
+            else "Built-in answers are available. Add a Gemini API key for open-ended questions."
+        ),
         "suggested_questions": groups["records"] + groups["general"],
         "suggested_question_groups": groups,
         "attributes": attrs,
+    }
+
+
+@router.get("/faq")
+def assistant_faq_list(
+    _teacher: Teacher = Depends(get_current_teacher),
+):
+    return {
+        "items": FAQ_ENTRIES,
+        "categories": get_faq_grouped(),
+    }
+
+
+@router.post("/faq/{faq_id}")
+def assistant_faq_answer(
+    faq_id: int,
+    _teacher: Teacher = Depends(get_current_teacher),
+):
+    entry = get_faq_by_id(faq_id)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="FAQ entry not found")
+    provider = get_llm_provider()
+    return {
+        "configured": provider is not None,
+        "answer": entry["answer"],
+        "source": "builtin",
+        "faq_id": entry["id"],
+        "question": entry["question"],
+        "llm_unavailable": False,
+        "offline_suggestions": [],
+        "based_on": [],
+        "tool_calls_made": [],
     }
 
 

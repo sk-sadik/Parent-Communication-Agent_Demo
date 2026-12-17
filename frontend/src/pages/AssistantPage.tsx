@@ -1,17 +1,27 @@
 import { FormEvent, useState } from "react";
 import { Send } from "lucide-react";
 import { ApiError } from "../api/client";
-import { useAssistantChat, useAssistantStatus } from "../api/hooks";
+import {
+  useAssistantChat,
+  useAssistantFaq,
+  useAssistantFaqAnswer,
+  useAssistantStatus,
+} from "../api/hooks";
 
 interface MessageItem {
   role: "user" | "assistant";
   content: string;
+  source?: "database" | "llm" | "builtin";
   basedOn?: string[];
+  llmUnavailable?: boolean;
+  offlineSuggestions?: Array<{ id: number; question: string }>;
 }
 
 export function AssistantPage() {
   const statusQuery = useAssistantStatus();
+  const faqQuery = useAssistantFaq();
   const chatMutation = useAssistantChat();
+  const faqAnswerMutation = useAssistantFaqAnswer();
 
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [input, setInput] = useState("");
@@ -19,9 +29,17 @@ export function AssistantPage() {
 
   const status = statusQuery.data;
   const configured = status?.configured ?? false;
-  const recordSuggestions = status?.suggested_question_groups?.records ?? status?.suggested_questions ?? [];
-  const generalSuggestions = status?.suggested_question_groups?.general ?? [];
+  const recordSuggestions =
+    status?.suggested_question_groups?.records ?? status?.suggested_questions ?? [];
   const storedAttributes = status?.attributes ?? [];
+
+  const categories = faqQuery.data?.categories ?? [];
+  const studyAndMarks =
+    categories.find((c) => c.category === "Study and marks")?.items ?? [];
+  const parentsAndComm =
+    categories.find((c) => c.category === "Parents and communication")?.items ?? [];
+
+  const busy = chatMutation.isPending || faqAnswerMutation.isPending;
 
   const sendMessage = async (text: string) => {
     const trimmed = text.trim();
@@ -42,11 +60,37 @@ export function AssistantPage() {
         {
           role: "assistant",
           content: res.answer,
+          source: res.source,
           basedOn: res.based_on ?? [],
+          llmUnavailable: res.llm_unavailable,
+          offlineSuggestions: res.offline_suggestions ?? [],
         },
       ]);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Unable to reach assistant.");
+    }
+  };
+
+  const handleFaqChipClick = async (faqId: number, question: string) => {
+    setError(null);
+    const nextMessages: MessageItem[] = [...messages, { role: "user", content: question }];
+    setMessages(nextMessages);
+
+    try {
+      const res = await faqAnswerMutation.mutateAsync(faqId);
+      setMessages([
+        ...nextMessages,
+        {
+          role: "assistant",
+          content: res.answer,
+          source: res.source ?? "builtin",
+          basedOn: [],
+          llmUnavailable: false,
+          offlineSuggestions: [],
+        },
+      ]);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Unable to load built-in answer.");
     }
   };
 
@@ -55,7 +99,7 @@ export function AssistantPage() {
     void sendMessage(input);
   };
 
-  if (statusQuery.isLoading) {
+  if (statusQuery.isLoading || faqQuery.isLoading) {
     return (
       <div className="bg-white border border-[#E5E7EB] rounded-[6px] p-6 space-y-3">
         <div className="h-4 w-48 bg-gray-200 rounded animate-pulse" />
@@ -74,12 +118,12 @@ export function AssistantPage() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div className="lg:col-span-2 bg-white border border-[#E5E7EB] rounded-[6px] flex flex-col min-h-[540px]">
+      <div className="lg:col-span-2 bg-white border border-[#E5E7EB] rounded-[6px] flex flex-col min-h-[560px]">
         <div className="px-4 py-3 border-b border-[#E5E7EB] flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[#1F2937]">Assistant</h2>
           {!configured && (
             <span className="text-xs font-medium px-2.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded">
-              Assistant needs an API key
+              Offline built-in mode
             </span>
           )}
         </div>
@@ -87,14 +131,13 @@ export function AssistantPage() {
         <div className="flex-1 p-4 space-y-3 overflow-y-auto">
           {!configured && (
             <div className="bg-[#F7F8FA] border border-[#E5E7EB] rounded-[6px] p-4 text-sm text-[#1F2937]">
-              Assistant needs an API key. Set <code className="font-mono text-xs">GEMINI_API_KEY</code> in{" "}
-              <code className="font-mono text-xs">.env</code> and restart the backend to enable querying.
+              Built-in answers are available. Add a Gemini API key for open-ended questions.
             </div>
           )}
 
           {messages.length === 0 && configured && (
             <div className="text-sm text-gray-600">
-              Ask a general question about teaching, study techniques, or parenting, or query your stored student records.
+              Ask a general question about teaching, study techniques, or parenting, query your stored student records, or click a built-in question on the right.
             </div>
           )}
 
@@ -108,15 +151,45 @@ export function AssistantPage() {
               }`}
             >
               <div>{m.content}</div>
-              {m.role === "assistant" && m.basedOn && m.basedOn.length > 0 && (
+
+              {m.role === "assistant" &&
+                m.offlineSuggestions &&
+                m.offlineSuggestions.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {m.offlineSuggestions.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleFaqChipClick(s.id, s.question)}
+                        className="text-left px-2.5 py-1.5 text-xs text-[#1F3A5F] bg-white border border-[#E5E7EB] rounded-[4px] hover:bg-gray-50 disabled:opacity-60"
+                      >
+                        {s.question}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+              {m.role === "assistant" && m.source === "builtin" && (
                 <div className="mt-2 pt-1.5 border-t border-[#E5E7EB] text-xs text-gray-500">
-                  Based on: {m.basedOn.join(", ")}
+                  {m.llmUnavailable
+                    ? "Language model unavailable. Showing a built-in answer."
+                    : "Built-in answer"}
                 </div>
               )}
+
+              {m.role === "assistant" &&
+                m.source === "database" &&
+                m.basedOn &&
+                m.basedOn.length > 0 && (
+                  <div className="mt-2 pt-1.5 border-t border-[#E5E7EB] text-xs text-gray-500">
+                    Based on: {m.basedOn.join(", ")}
+                  </div>
+                )}
             </div>
           ))}
 
-          {chatMutation.isPending && (
+          {busy && (
             <div className="bg-[#F7F8FA] border border-[#E5E7EB] rounded-[6px] px-3.5 py-2.5 text-sm text-gray-500 mr-10">
               Thinking...
             </div>
@@ -130,18 +203,18 @@ export function AssistantPage() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              disabled={!configured || chatMutation.isPending}
+              disabled={busy}
               placeholder={
                 configured
                   ? "Ask a general question or query student records"
-                  : "Assistant needs an API key"
+                  : "Ask a built-in question (e.g. tips to improve marks)"
               }
               aria-label="Ask a question"
               className="flex-1 h-9 px-3 bg-white border border-[#E5E7EB] rounded-[4px] text-sm text-[#1F2937] disabled:bg-[#F7F8FA] disabled:text-gray-500 focus:border-[#1F3A5F] focus:outline-none"
             />
             <button
               type="submit"
-              disabled={!configured || chatMutation.isPending}
+              disabled={busy}
               className="h-9 px-4 inline-flex items-center gap-1.5 text-sm font-medium text-white bg-[#1F3A5F] rounded-[4px] hover:bg-[#162B47] disabled:opacity-50"
             >
               <Send size={16} strokeWidth={1.5} />
@@ -160,7 +233,7 @@ export function AssistantPage() {
                 <button
                   key={q}
                   type="button"
-                  disabled={!configured || chatMutation.isPending}
+                  disabled={!configured || busy}
                   onClick={() => void sendMessage(q)}
                   className="w-full text-left px-3 py-2 text-xs text-[#1F2937] bg-[#F7F8FA] border border-[#E5E7EB] rounded-[4px] hover:bg-gray-100 disabled:opacity-60"
                 >
@@ -171,17 +244,34 @@ export function AssistantPage() {
           </div>
 
           <div className="space-y-2 pt-3 border-t border-[#E5E7EB]">
-            <h3 className="text-sm font-semibold text-[#1F2937]">General</h3>
+            <h3 className="text-sm font-semibold text-[#1F2937]">Study and marks</h3>
             <div className="space-y-2">
-              {generalSuggestions.map((q) => (
+              {studyAndMarks.map((item) => (
                 <button
-                  key={q}
+                  key={item.id}
                   type="button"
-                  disabled={!configured || chatMutation.isPending}
-                  onClick={() => void sendMessage(q)}
+                  disabled={busy}
+                  onClick={() => void handleFaqChipClick(item.id, item.question)}
                   className="w-full text-left px-3 py-2 text-xs text-[#1F2937] bg-[#F7F8FA] border border-[#E5E7EB] rounded-[4px] hover:bg-gray-100 disabled:opacity-60"
                 >
-                  {q}
+                  {item.question}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-[#E5E7EB]">
+            <h3 className="text-sm font-semibold text-[#1F2937]">Parents and communication</h3>
+            <div className="space-y-2">
+              {parentsAndComm.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleFaqChipClick(item.id, item.question)}
+                  className="w-full text-left px-3 py-2 text-xs text-[#1F2937] bg-[#F7F8FA] border border-[#E5E7EB] rounded-[4px] hover:bg-gray-100 disabled:opacity-60"
+                >
+                  {item.question}
                 </button>
               ))}
             </div>

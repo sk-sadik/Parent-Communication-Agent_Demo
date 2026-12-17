@@ -1,0 +1,86 @@
+[
+  {
+    "id": 1,
+    "category": "Study and marks",
+    "question": "How can a student improve their marks?",
+    "answer": "Start by finding where marks are being lost: concepts the student does not understand, careless errors, or weak exam technique. Then: (1) review class notes within 24 hours of each lesson; (2) practise past papers and questions under timed conditions; (3) redo every wrong answer until it is correct; (4) study in short 25 to 30 minute blocks with 5 minute breaks; (5) ask the teacher about specific topics early, not just before exams. Track marks every term to see what is working.",
+    "keywords": ["improve marks", "tips to improve marks", "low marks", "better grades", "study tips"]
+  },
+  {
+    "id": 2,
+    "category": "Study and marks",
+    "question": "How should a student plan study time?",
+    "answer": "Use a weekly timetable. Give more time to the weakest subjects, but touch every subject several times a week. Study the hardest subject when energy is highest. Keep one fixed daily slot, set one clear goal per session (for example: finish 10 algebra problems), and leave one evening a week free. Review the plan every Sunday and adjust.",
+    "keywords": ["study timetable", "time management", "study schedule", "daily routine"]
+  },
+  {
+    "id": 3,
+    "category": "Study and marks",
+    "question": "What are effective revision techniques?",
+    "answer": "Active methods work better than rereading. Try: self-testing with questions or flashcards, explaining a topic aloud as if teaching it, writing a one-page summary from memory, spaced revision (revisit a topic after 1 day, 1 week, then 1 month), and mixing topics in a session instead of studying one for hours.",
+    "keywords": ["revision methods", "spaced repetition", "flashcards", "active recall"]
+  },
+  {
+    "id": 4,
+    "category": "Study and marks",
+    "question": "How can a student improve in maths?",
+    "answer": "Maths improves through practice, not reading. Make sure the basics (tables, fractions, algebra rules) are solid. Work through solved examples, then try similar problems without looking. Write every step. Keep a list of mistakes and the reason for each. Practise a little every day rather than a lot before exams. If a topic stays unclear after two attempts, ask the teacher for another explanation.",
+    "keywords": ["improve math", "mathematics practice", "weak in maths", "maths problem solving"]
+  },
+  {
+    "id": 5,
+    "category": "Attendance and habits",
+    "question": "How can attendance be improved?",
+    "answer": "First find the reason: illness, transport, lack of interest, or problems at school or home. Speak with the student and the family without blame. Agree on a small target (for example, no absences without a reason this month). Share attendance records regularly with parents, recognise improvement, and involve the school counsellor if absences continue.",
+    "keywords": ["improve attendance", "frequent absences", "skipping school", "absenteeism"]
+  },
+  {
+    "id": 6,
+    "category": "Attendance and habits",
+    "question": "How can a student build a good study habit?",
+    "answer": "Start small: 20 minutes at the same time and place every day. Remove the phone from the desk. Prepare the bag and materials the night before. Reward consistency, not marks. Increase the time gradually over a few weeks. Parents can help by keeping the routine steady and showing interest in what was studied.",
+    "keywords": ["study habits", "daily discipline", "focus without phone", "consistent routine"]
+  },
+  {
+    "id": 7,
+    "category": "Parents and communication",
+    "question": "How should I talk to parents about low marks?",
+    "answer": "Begin with something positive about the student. Share specific facts (marks, trends, examples) rather than labels. Explain the main causes you see and one or two concrete steps the school will take. Ask what the parents have noticed at home. Agree on a follow-up date. Keep the tone supportive and avoid comparing the student with others.",
+    "keywords": ["parent meeting low marks", "failing grades discussion", "parent teacher conversation", "academic concern"]
+  },
+  {
+    "id": 8,
+    "category": "Parents and communication",
+    "question": "How should I talk to parents about low attendance?",
+    "answer": "Share the actual number of days missed and the dates. Ask open questions about the reasons before suggesting solutions. Explain how absence affects learning in simple terms. Offer practical help, such as catch-up notes or a point of contact. Agree on a target and a date to review it. Stay respectful, since the cause is often outside the student's control.",
+    "keywords": ["parent meeting attendance", "discussing absences", "missed classes parent call", "irregular attendance"]
+  },
+  {
+    "id": 9,
+    "category": "Parents and communication",
+    "question": "How can parents support their child's learning at home?",
+    "answer": "Provide a quiet place and a regular routine. Ask the child to explain what they learned today. Check homework is done without doing it for them. Praise effort and strategy, not just results. Limit screen time during study hours, make sure the child sleeps enough, and stay in contact with the teacher.",
+    "keywords": ["parent support home", "homework help", "parents guide", "learning at home"]
+  },
+  {
+    "id": 10,
+    "category": "Exams and motivation",
+    "question": "How can a student reduce exam stress?",
+    "answer": "Prepare early with a revision plan so the last days are for review only. Sleep well, eat regular meals, and take short walks. Practise past papers under exam conditions. On exam day, read all questions first, start with the ones you know, and manage time. Slow breathing for one minute helps with nerves. If anxiety is severe or lasts for weeks, talk to a school counsellor or doctor.",
+    "keywords": ["exam anxiety", "test nerves", "exam pressure", "calm before exam"]
+  },
+  {
+    "id": 11,
+    "category": "Exams and motivation",
+    "question": "How can I motivate a student who has lost interest?",
+    "answer": "Find the cause: difficulty, boredom, social issues, or low confidence. Set small, achievable goals and acknowledge each success. Link lessons to the student's interests. Give some choice in how they learn or show understanding. Pair the student with a supportive peer or mentor. Praise effort specifically, and avoid public comparison.",
+    "keywords": ["student motivation", "disengaged student", "lost interest", "low confidence"]
+  },
+  {
+    "id": 12,
+    "category": "Exams and motivation",
+    "question": "What should a teacher write in remarks for a weak student?",
+    "answer": "Be specific, honest and constructive. Name one strength, one area to improve with an example, and one next step. For example: 'Shows good effort in class discussions. Needs to practise written answers in science. Should complete weekly practice questions and show them to the teacher.' Avoid labels like 'lazy' or 'poor'.",
+    "keywords": ["teacher remarks", "report card comments", "constructive feedback", "student comments"]
+  }
+]

@@ -5,6 +5,7 @@ import {
   AssistantStatusResponse,
   AttributeItem,
   ClassItem,
+  FaqListResponse,
   StudentProfile,
   StudentsPageResponse,
   Teacher,
@@ -186,6 +187,22 @@ export function useAssistantChat() {
       apiFetch<AssistantChatResponse>("/api/assistant/chat", {
         method: "POST",
         body: JSON.stringify({ messages }),
+      }),
+  });
+}
+
+export function useAssistantFaq() {
+  return useQuery({
+    queryKey: ["assistant", "faq"],
+    queryFn: () => apiFetch<FaqListResponse>("/api/assistant/faq"),
+  });
+}
+
+export function useAssistantFaqAnswer() {
+  return useMutation({
+    mutationFn: (faqId: number) =>
+      apiFetch<AssistantChatResponse>(`/api/assistant/faq/${faqId}`, {
+        method: "POST",
       }),
   });
 }
