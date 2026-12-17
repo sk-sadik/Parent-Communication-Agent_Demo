@@ -60,7 +60,11 @@ npm run dev                   # HTTP server + Telegram long polling
 | `JWT_SECRET` | Signs teacher dashboard tokens |
 | `JWT_EXPIRES_IN` | Teacher token lifetime in seconds (default 86400) |
 
-Check the API: <http://localhost:3000/health>. Only `/health` is exposed.
+Check the API: <http://localhost:3000/health>. The teacher dashboard endpoints
+(`/api/teacher/*`) require a teacher JWT from `POST /api/teacher/login`.
+`GET /api/teacher/features` tells the dashboard which features the teacher's
+institute type supports (`SCHOOL` or `COLLEGE`); school-only routes such as CSV
+import return `403 school_only` for college teachers.
 
 Important commands (run in `backend/`):
 
@@ -118,7 +122,8 @@ in one dedicated migration before the production deploy.
 
 - Flutter app and push notifications (Telegram replaces them here).
 - A staff/analytics dashboard.
-- Placement module.
+- Placement readiness scoring (college data tables exist since Phase 3; the
+  readiness band is planned for a later phase).
 - Complaints module.
 - Response caching.
 - Background job queue (pg-boss/Redis).

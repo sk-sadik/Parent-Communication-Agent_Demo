@@ -9,6 +9,7 @@ import { listOpenEscalations, getOpenEscalationForTeacher, replyToEscalation } f
 import { approveAndDeliverAnnouncement, createAnnouncementDraft, editAnnouncementDraft, getEditableDraft, rejectAnnouncementDraft, listAnnouncementsForTeacher } from "../services/announcementService.js";
 import type { NotificationChannel } from "../notifications/channel.js";
 import { getTeacherClassScope, resolveTeacherActorFromJwt } from "../services/authorizationService.js";
+import { getFeatures, getInstituteType } from "../services/instituteTypeService.js";
 
 const replyEscalationSchema = z.object({
   text: z.string().min(1).max(1000),
@@ -127,6 +128,20 @@ export async function teacherDashboardRoutes(app: FastifyInstance) {
         assignedClass: scope.classNames[0] ?? null,
         classes: scope.classNames,
       },
+    });
+  });
+
+  // Get available features for the teacher's institute type
+  app.get("/api/teacher/features", { preHandler: verifyTeacher }, async (request, reply) => {
+    const teacher = request.teacher!;
+    const instituteType = await getInstituteType(teacher.instituteId);
+    if (!instituteType) {
+      return reply.code(404).send({ ok: false, error: "institute_not_found" });
+    }
+    return reply.send({
+      ok: true,
+      instituteType,
+      features: getFeatures(instituteType),
     });
   });
 

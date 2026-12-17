@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { parseImportFile, approveImportBatch, rejectImportBatch, listImportBatches, getImportPreview } from "../services/importService.js";
 import { verifyTeacherToken } from "../services/teacherAuthService.js";
+import { typeGuard } from "../services/instituteTypeService.js";
 
 const uploadSchema = z.object({
   type: z.enum(["attendance", "marks"]),
@@ -30,10 +31,15 @@ export async function importRoutes(app: FastifyInstance) {
     request.teacher = teacher;
   };
 
+  // CSV attendance/marks import is a school feature (Phase 4). College teachers
+  // get 403 school_only instead of a confusing school-class scoping error.
+  const schoolOnly = typeGuard("SCHOOL");
+  const preHandler = [verifyTeacher, schoolOnly];
+
   // Upload and preview CSV/Excel file
   app.post<{ Body: { type: string } }>(
     "/api/teacher/import/upload",
-    { preHandler: verifyTeacher },
+    { preHandler },
     async (request, reply) => {
       const teacher = request.teacher!;
       const contentType = request.headers["content-type"] ?? "";
@@ -77,7 +83,7 @@ export async function importRoutes(app: FastifyInstance) {
   // Approve import batch
   app.post<{ Params: { batchId: string } }>(
     "/api/teacher/import/:batchId/approve",
-    { preHandler: verifyTeacher },
+    { preHandler },
     async (request, reply) => {
       const teacher = request.teacher!;
       const { batchId } = request.params;
@@ -95,7 +101,7 @@ export async function importRoutes(app: FastifyInstance) {
   // Reject import batch
   app.post<{ Params: { batchId: string } }>(
     "/api/teacher/import/:batchId/reject",
-    { preHandler: verifyTeacher },
+    { preHandler },
     async (request, reply) => {
       const teacher = request.teacher!;
       const { batchId } = request.params;
@@ -113,7 +119,7 @@ export async function importRoutes(app: FastifyInstance) {
   // List import batches
   app.get(
     "/api/teacher/import/batches",
-    { preHandler: verifyTeacher },
+    { preHandler },
     async (request, reply) => {
       const teacher = request.teacher!;
       const batches = await listImportBatches(teacher.instituteId, teacher.teacherId);
@@ -124,7 +130,7 @@ export async function importRoutes(app: FastifyInstance) {
   // Get import preview
   app.get<{ Params: { batchId: string } }>(
     "/api/teacher/import/:batchId/preview",
-    { preHandler: verifyTeacher },
+    { preHandler },
     async (request, reply) => {
       const teacher = request.teacher!;
       const { batchId } = request.params;

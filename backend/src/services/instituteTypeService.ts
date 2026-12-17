@@ -62,3 +62,94 @@ export async function isInstituteType(
 ): Promise<boolean> {
   return (await getInstituteType(instituteId)) === expected;
 }
+
+/** Features available per institute type. */
+export type InstituteFeature =
+  | "announcements"
+  | "attendance"
+  | "marks"
+  | "fees"
+  | "escalations"
+  | "subjects"
+  | "assessments"
+  | "homework"
+  | "classroomReports"
+  | "cgpa"
+  | "semesters"
+  | "events"
+  | "placement";
+
+export const FEATURES: Record<InstituteType, InstituteFeature[]> = {
+  SCHOOL: [
+    "announcements",
+    "attendance",
+    "marks",
+    "fees",
+    "escalations",
+    "subjects",
+    "assessments",
+    "homework",
+    "classroomReports",
+  ],
+  COLLEGE: [
+    "announcements",
+    "attendance",
+    "marks",
+    "fees",
+    "escalations",
+    "cgpa",
+    "semesters",
+    "events",
+    "placement",
+  ],
+};
+
+/** Features available for an institute type. */
+export function getFeatures(instituteType: InstituteType): InstituteFeature[] {
+  return FEATURES[instituteType] ?? [];
+}
+
+/** Throws InstituteTypeError unless the institute exists and has `expected` type. */
+export async function requireType(
+  instituteId: string,
+  expected: InstituteType,
+): Promise<void> {
+  return assertInstituteType(instituteId, expected);
+}
+
+/** Error code returned to the dashboard when a route is guarded by typeGuard. */
+export function typeGuardErrorCode(expected: InstituteType): string {
+  return expected === "SCHOOL" ? "school_only" : "college_only";
+}
+
+export interface TeacherRequest {
+  teacher?: { instituteId?: string };
+}
+
+export interface GuardReply {
+  code(statusCode: number): { send(body: unknown): unknown };
+}
+
+/**
+ * Fastify preHandler that refuses a teacher whose institute is not of the
+ * expected type. Must run after verifyTeacher (so request.teacher is set).
+ * Returns 403 with `school_only` / `college_only`, never a stack trace.
+ */
+export function typeGuard(expected: InstituteType) {
+  const errorCode = typeGuardErrorCode(expected);
+  return async (request: TeacherRequest, reply: GuardReply): Promise<unknown> => {
+    const instituteId = request.teacher?.instituteId;
+    if (!instituteId) {
+      return reply.code(401).send({ ok: false, error: "unauthorized" });
+    }
+    try {
+      await requireType(instituteId, expected);
+      return undefined;
+    } catch (error) {
+      if (error instanceof InstituteTypeError) {
+        return reply.code(403).send({ ok: false, error: errorCode });
+      }
+      throw error;
+    }
+  };
+}
