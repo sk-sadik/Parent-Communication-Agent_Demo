@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import Teacher
+from app.models import Institute, Teacher
 
 
 def hash_password(password: str) -> str:
@@ -75,4 +75,34 @@ def get_current_teacher(
     if teacher is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found")
 
+    if teacher.role != "super_admin" and teacher.institute_id is not None:
+        inst = db.scalar(select(Institute).where(Institute.id == teacher.institute_id))
+        if inst is not None and inst.status == "suspended":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Institute is suspended. Contact platform support.",
+            )
+
+    return teacher
+
+
+def require_super_admin(
+    teacher: Teacher = Depends(get_current_teacher),
+) -> Teacher:
+    if teacher.role != "super_admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Super Admin role required.",
+        )
+    return teacher
+
+
+def require_institute_admin(
+    teacher: Teacher = Depends(get_current_teacher),
+) -> Teacher:
+    if teacher.role != "institute_admin" or teacher.institute_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Institute Admin role required.",
+        )
     return teacher

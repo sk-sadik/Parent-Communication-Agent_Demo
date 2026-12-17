@@ -3,6 +3,12 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useLogin, useMe } from "../api/hooks";
 
+function homeForRole(role: string): string {
+  if (role === "super_admin") return "/super-admin";
+  if (role === "institute_admin") return "/institute-admin";
+  return "/";
+}
+
 export function LoginPage() {
   const { data: me, isLoading: meLoading } = useMe();
   const login = useLogin();
@@ -14,7 +20,7 @@ export function LoginPage() {
   const [serverError, setServerError] = useState<string | null>(null);
 
   if (!meLoading && me) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={homeForRole(me.role)} replace />;
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -31,8 +37,8 @@ export function LoginPage() {
 
     setServerError(null);
     try {
-      await login.mutateAsync({ email: email.trim(), password });
-      navigate("/", { replace: true });
+      const user = await login.mutateAsync({ email: email.trim(), password });
+      navigate(homeForRole(user.role), { replace: true });
     } catch (err) {
       setServerError(err instanceof ApiError ? err.detail : "Sign in failed.");
     }

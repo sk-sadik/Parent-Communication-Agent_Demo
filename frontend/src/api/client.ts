@@ -44,6 +44,71 @@ export interface Teacher {
   id: number;
   name: string;
   email: string;
+  role: "super_admin" | "institute_admin" | "teacher";
+  institute_id: number | null;
+  institute_name: string | null;
+  created_at: string;
+}
+
+export interface InstituteItem {
+  id: number;
+  name: string;
+  code: string;
+  status: "active" | "suspended";
+  plan: "free" | "standard" | "enterprise";
+  max_teachers: number;
+  max_students: number;
+  teacher_count: number;
+  admin_count: number;
+  student_count: number;
+  support_access_enabled: boolean;
+  support_access_expires_at: string | null;
+  created_at: string;
+}
+
+export interface SuperAdminOverview {
+  total_institutes: number;
+  active_institutes: number;
+  suspended_institutes: number;
+  total_teachers: number;
+  total_students: number;
+  total_uploads: number;
+  platform_config: {
+    gemini_configured: boolean;
+    gemini_model: string;
+    enable_web_search: boolean;
+    telegram_configured: boolean;
+    fcm_configured: boolean;
+  };
+}
+
+export interface InstituteOverview {
+  institute: {
+    id: number;
+    name: string;
+    code: string;
+    status: string;
+    plan: string;
+    max_teachers: number;
+    max_students: number;
+    support_access_enabled: boolean;
+    support_access_expires_at: string | null;
+  };
+  counts: {
+    teachers: number;
+    classes: number;
+    students: number;
+    uploads: number;
+  };
+}
+
+export interface AuditLogItem {
+  id: number;
+  institute_id?: number | null;
+  actor_email: string;
+  actor_role: string;
+  action: string;
+  details: Record<string, unknown>;
   created_at: string;
 }
 

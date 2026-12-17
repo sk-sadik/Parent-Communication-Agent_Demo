@@ -17,6 +17,9 @@ class TeacherOut(BaseModel):
     id: int
     name: str
     email: str
+    role: str = "teacher"
+    institute_id: int | None = None
+    institute_name: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

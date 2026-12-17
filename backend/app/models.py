@@ -24,18 +24,72 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-class Teacher(Base):
-    __tablename__ = "teachers"
+class Institute(Base):
+    __tablename__ = "institutes"
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'suspended')", name="ck_institutes_status"),
+        CheckConstraint("plan IN ('free', 'standard', 'enterprise')", name="ck_institutes_plan"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    plan: Mapped[str] = mapped_column(String(30), nullable=False, default="standard")
+    max_teachers: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
+    max_students: Mapped[int] = mapped_column(Integer, nullable=False, default=1000)
+    support_access_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    support_access_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    users: Mapped[list["Teacher"]] = relationship(back_populates="institute")
+    audit_logs: Mapped[list["AuditLog"]] = relationship(back_populates="institute")
+
+
+class Teacher(Base):
+    __tablename__ = "teachers"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('super_admin', 'institute_admin', 'teacher')",
+            name="ck_teachers_role",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    institute_id: Mapped[int | None] = mapped_column(
+        ForeignKey("institutes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    role: Mapped[str] = mapped_column(String(30), nullable=False, default="teacher")
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
+    institute: Mapped["Institute | None"] = relationship(back_populates="users")
     classes: Mapped[list["ClassRoom"]] = relationship(back_populates="teacher", cascade="all, delete-orphan")
     attributes: Mapped[list["AttributeDefinition"]] = relationship(back_populates="teacher", cascade="all, delete-orphan")
     uploads: Mapped[list["Upload"]] = relationship(back_populates="teacher", cascade="all, delete-orphan")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    institute_id: Mapped[int | None] = mapped_column(
+        ForeignKey("institutes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    actor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    actor_email: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    actor_role: Mapped[str] = mapped_column(String(30), nullable=False, default="teacher")
+    action: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    details_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    institute: Mapped["Institute | None"] = relationship(back_populates="audit_logs")
 
 
 class ClassRoom(Base):

@@ -1,6 +1,3 @@
-import asyncio
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -9,28 +6,13 @@ from app.routers.assistant import router as assistant_router
 from app.routers.attributes import router as attributes_router
 from app.routers.auth import router as auth_router
 from app.routers.classes import router as classes_router
+from app.routers.institute_admin import router as institute_admin_router
+from app.routers.super_admin import router as super_admin_router
 from app.routers.uploads import router as uploads_router
-from app.telegram_bot import start_telegram_polling_if_configured
-
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    bot_task = start_telegram_polling_if_configured()
-    try:
-        yield
-    finally:
-        if bot_task is not None:
-            bot_task.cancel()
-            try:
-                await bot_task
-            except (asyncio.CancelledError, Exception):
-                pass
-
 
 app = FastAPI(
     title="Student Records Portal",
     version="0.1.0",
-    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -46,6 +28,8 @@ app.include_router(classes_router)
 app.include_router(attributes_router)
 app.include_router(uploads_router)
 app.include_router(assistant_router)
+app.include_router(super_admin_router)
+app.include_router(institute_admin_router)
 
 
 @app.get("/api/health")

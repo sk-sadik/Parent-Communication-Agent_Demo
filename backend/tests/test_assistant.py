@@ -34,7 +34,7 @@ def test_faq_endpoints_return_12_entries_and_builtin_answer_with_zero_llm_calls(
     faq_res = client.get("/api/assistant/faq")
     assert faq_res.status_code == 200
     body = faq_res.json()
-    assert len(body["items"]) == 12
+    assert len(body["items"]) == 15
     assert len(body["categories"]) == 4
 
     # Track that get_llm_provider is NOT called to generate an answer for POST /faq/{id}

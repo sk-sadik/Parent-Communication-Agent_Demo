@@ -2,23 +2,45 @@ import { ReactNode, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
   BookOpen,
+  Building2,
   ChevronDown,
   FileSpreadsheet,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
   MessageSquare,
+  ShieldCheck,
   Users,
 } from "lucide-react";
 import { Teacher } from "../api/client";
 import { useLogout } from "../api/hooks";
 
-const NAV_ITEMS = [
+const TEACHER_NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/classes", label: "Classes", icon: BookOpen, end: false },
   { to: "/students", label: "Students", icon: Users, end: false },
   { to: "/uploads", label: "Uploads", icon: FileSpreadsheet, end: false },
   { to: "/assistant", label: "Assistant", icon: MessageSquare, end: false },
 ];
+
+const SUPER_ADMIN_NAV = [
+  { to: "/super-admin", label: "Platform", icon: Building2, end: true },
+  { to: "/super-admin/audit", label: "Audit Logs", icon: ShieldCheck, end: false },
+];
+
+const INSTITUTE_ADMIN_NAV = [
+  { to: "/institute-admin", label: "Institute", icon: LayoutDashboard, end: true },
+  { to: "/institute-admin/teachers", label: "Teachers", icon: Users, end: false },
+  { to: "/institute-admin/classes", label: "Classes", icon: BookOpen, end: false },
+  { to: "/institute-admin/students", label: "Students", icon: GraduationCap, end: false },
+  { to: "/institute-admin/audit", label: "Audit Logs", icon: ShieldCheck, end: false },
+];
+
+const ROLE_LABELS: Record<Teacher["role"], string> = {
+  super_admin: "Super Admin",
+  institute_admin: "Institute Admin",
+  teacher: "Teacher",
+};
 
 export function Layout({
   title,
@@ -35,6 +57,13 @@ export function Layout({
   const logout = useLogout();
   const navigate = useNavigate();
 
+  const navItems =
+    teacher.role === "super_admin"
+      ? SUPER_ADMIN_NAV
+      : teacher.role === "institute_admin"
+      ? INSTITUTE_ADMIN_NAV
+      : TEACHER_NAV;
+
   const handleLogout = async () => {
     await logout.mutateAsync();
     navigate("/login");
@@ -50,7 +79,7 @@ export function Layout({
         </div>
 
         <nav className="flex-1 p-2 space-y-1" aria-label="Primary navigation">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          {navItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -69,8 +98,9 @@ export function Layout({
           ))}
         </nav>
 
-        <div className="p-3 border-t border-[#E5E7EB] text-xs text-gray-500">
-          Academic Records Portal
+        <div className="p-3 border-t border-[#E5E7EB] text-xs text-gray-500 space-y-0.5">
+          <div className="font-medium text-[#1F2937]">{ROLE_LABELS[teacher.role]}</div>
+          {teacher.institute_name && <div className="truncate">{teacher.institute_name}</div>}
         </div>
       </aside>
 
@@ -99,6 +129,7 @@ export function Layout({
                   <div className="px-3 py-2 border-b border-[#E5E7EB]">
                     <div className="text-sm font-medium text-[#1F2937] truncate">{teacher.name}</div>
                     <div className="text-xs text-gray-500 truncate">{teacher.email}</div>
+                    <div className="text-[11px] text-[#1F3A5F] mt-0.5">{ROLE_LABELS[teacher.role]}</div>
                   </div>
                   <button
                     type="button"

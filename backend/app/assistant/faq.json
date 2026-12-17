@@ -25,7 +25,7 @@
     "category": "Study and marks",
     "question": "How can a student improve in maths?",
     "answer": "Maths improves through practice, not reading. Make sure the basics (tables, fractions, algebra rules) are solid. Work through solved examples, then try similar problems without looking. Write every step. Keep a list of mistakes and the reason for each. Practise a little every day rather than a lot before exams. If a topic stays unclear after two attempts, ask the teacher for another explanation.",
-    "keywords": ["improve math", "mathematics practice", "weak in maths", "maths problem solving"]
+    "keywords": ["improve math", "mathematics practice", "weak in maths", "maths problem solving", "improve performance in maths"]
   },
   {
     "id": 5,
@@ -82,5 +82,26 @@
     "question": "What should a teacher write in remarks for a weak student?",
     "answer": "Be specific, honest and constructive. Name one strength, one area to improve with an example, and one next step. For example: 'Shows good effort in class discussions. Needs to practise written answers in science. Should complete weekly practice questions and show them to the teacher.' Avoid labels like 'lazy' or 'poor'.",
     "keywords": ["teacher remarks", "report card comments", "constructive feedback", "student comments"]
+  },
+  {
+    "id": 13,
+    "category": "Study and marks",
+    "question": "How can my child improve in science?",
+    "answer": "Connect lessons to everyday things: kitchen, weather, plants. Ask your child to draw and label diagrams from memory. Make sure terms and definitions are learned each week, not just before exams. Practise numerical problems step by step, and let your child explain an experiment or concept to you in their own words. If a topic stays unclear, ask the teacher for a short explanation.",
+    "keywords": ["improve science", "science study tips", "science diagrams", "learn science"]
+  },
+  {
+    "id": 14,
+    "category": "Study and marks",
+    "question": "How can my child improve in English?",
+    "answer": "Read for 20 minutes every day, anything the child enjoys. Ask them to tell you what they read. Write a few lines daily, such as a diary or a short summary. Learn 3 new words a week and use them in sentences. Speak English at home for short periods without correcting every mistake. Practise reading answers aloud.",
+    "keywords": ["improve english", "english reading", "english writing", "vocabulary practice"]
+  },
+  {
+    "id": 15,
+    "category": "Attendance and habits",
+    "question": "My child spends too much time on the phone. What can I do?",
+    "answer": "Agree on rules together instead of imposing them: phone away during study time and one hour before bed. Keep devices outside the bedroom at night. Set an example by following the same rules. Offer alternatives such as sport, hobbies or family time. Praise your child when they follow the rules. If it becomes a serious problem, speak with the class teacher or a counsellor.",
+    "keywords": ["phone addiction", "too much screen time", "child on phone", "mobile rules"]
   }
 ]
