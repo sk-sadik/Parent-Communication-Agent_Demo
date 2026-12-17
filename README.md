@@ -1,148 +1,50 @@
-# Parent Communication Agent (Demo)
+# Student Records Portal
 
-A school-to-parent communication demo. Parents and teachers talk to an AI
-assistant on **Telegram** instead of a mobile app. The backend is a Fastify +
-TypeScript service with PostgreSQL (Prisma), a grammY long-polling bot, and
-Google Gemini behind a small `AiProvider` interface.
+A web portal where teachers sign in, upload student records from CSV or text-based PDF files, review inferred column mappings and unmatched students, and query dynamic student parameters through a tool-calling assistant.
 
-> **Demo only.** Telegram is a demo channel. Use **synthetic data only** — never
-> real students, parents, phone numbers or addresses. Secrets stay in `.env`,
-> which is gitignored.
+## Quick Start (4 commands)
 
-## What the demo does
+1. **Set up environment & backend dependencies:**
+   ```powershell
+   Copy-Item .env.example .env; cd backend; python -m venv .venv; .\.venv\Scripts\pip install -r requirements.txt
+   ```
+2. **Run migrations & seed demo data (`teacher@school.edu` / `password123`, 1 class, 20 students):**
+   ```powershell
+   .\.venv\Scripts\alembic upgrade head; .\.venv\Scripts\python -m app.seed
+   ```
+3. **Start the backend API (`http://127.0.0.1:8000`):**
+   ```powershell
+   .\.venv\Scripts\uvicorn app.main:app --reload
+   ```
+4. **In a second terminal, install frontend dependencies and start Vite (`http://localhost:5173`):**
+   ```powershell
+   cd frontend; npm install; npm run dev
+   ```
 
-- Links guardians and teachers with one-time activation codes.
-- Answers parents about **attendance, marks, fees and class announcements**.
-- Calculates every number in backend code; the AI only explains (marks/progress)
-  and its reply is validated against the calculated facts.
-- Forwards sensitive or unsupported questions to the class teacher, then relays
-  the teacher's reply back to the parent in the parent's language.
-- Lets a teacher draft an announcement (AI improves wording without changing
-  facts), approve it, and deliver it to the linked guardians of the class.
-- Sends factual fee reminders to the fee-contact guardian only, once per
-  student + fee + due date.
-- Asks for **consent** before sharing school data, and lets a parent review or
-  withdraw it at any time with `/privacy`, `/consent` and `/withdraw`.
-- Supports **English and Telugu** per guardian.
+## Tests
 
-`DEMO.md` has the 5-minute walkthrough. `Agents.md` records the project rules.
-
-## Stack (fixed)
-
-Node.js + TypeScript, Fastify, Zod, Prisma, PostgreSQL, grammY (long polling
-only), `@google/genai`, Vitest. No other frameworks are used.
-
-## Quick start
-
-Requirements: Node.js 20+ (developed on Node 24), npm, a PostgreSQL database
-(local or hosted such as Neon), and a Telegram bot token from BotFather.
+Run the full backend test suite (ingestion unit tests, API acceptance scenarios A–G, auth, and assistant tests):
 
 ```powershell
-cd backend
-npm install
-Copy-Item .env.example .env   # then fill in the values
-npm run db:reset              # create schema, seed synthetic data, print codes
-npm run dev                   # HTTP server + Telegram long polling
+cd backend; .\.venv\Scripts\pytest -v
 ```
 
-`.env` values (names only — never commit values):
+## Sample Files (`/samples`)
 
-| Name | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Pooled runtime connection |
-| `DIRECT_URL` | Direct connection for migrations |
-| `TEST_DATABASE_URL` | Dedicated test branch used by Vitest (never the demo branch) |
-| `TELEGRAM_BOT_TOKEN` | BotFather token |
-| `GEMINI_API_KEY` | Google Gen AI key (optional) |
-| `AI_MODEL` | Gemini model name (optional) |
-| `AI_MAX_OUTPUT_TOKENS` | Reply cap (default 600) |
-| `PORT` | HTTP port (default 3000) |
-| `JWT_SECRET` | Signs teacher dashboard tokens |
-| `JWT_EXPIRES_IN` | Teacher token lifetime in seconds (default 86400) |
+- `samples/full.csv` — all 4 core parameters (`attendance`, `fees`, `remarks`, `marks`) for 20 students
+- `samples/partial.csv` — variant headers (`Marks Obtained`, `Att %`) updating only `marks` and `attendance`
+- `samples/extended.csv` — adds two new parameters (`Library Fine`, `Sports Grade`)
+- `samples/messy.csv` — percentages, currency formatting, blanks, duplicate row (last row wins), formula escaping, out-of-range attendance warning, and an unknown student
+- `samples/marks_table.pdf` — ReportLab-generated table PDF matching equivalent CSV output
 
-Check the API: <http://localhost:3000/health>. The teacher dashboard endpoints
-(`/api/teacher/*`) require a teacher JWT from `POST /api/teacher/login`.
-`GET /api/teacher/features` tells the dashboard which features the teacher's
-institute type supports (`SCHOOL` or `COLLEGE`); school-only routes such as CSV
-import return `403 school_only` for college teachers.
-
-Important commands (run in `backend/`):
+Regenerate samples anytime with:
 
 ```powershell
-npm run db:reset       # drop, migrate, seed; prints fresh activation codes
-npm run db:seed        # reseed without dropping (keeps links and saved language)
-npm run demo:codes     # print codes and owners only
-npm run db:summary     # row counts (school + college structure), guardians, codes
-npm test               # Vitest, against TEST_DATABASE_URL
-npm run db:migrate     # print the target host, refuse production, migrate deploy
-npm run db:status      # same guard, then `prisma migrate status`
-npm run db:test:migrate # apply migrations to the test branch (safe)
-npm run db:test:reset   # drop + rebuild the test branch, then reseed (destructive)
-npm run ai:eval        # mock AI evaluation
-npm run ai:eval:real   # real Gemini evaluation (needs the key)
-npm run build          # production build
+.\backend\.venv\Scripts\python .\samples\generate_samples.py
 ```
 
-Branch policy: the app runs from `DATABASE_URL` (the dev-split branch) and Prisma
-CLI migrations use `DIRECT_URL` on that same branch. Migrations are hand-written
-and applied with `npm run db:migrate`, which prints the `DIRECT_URL` host, refuses
-the production host and refuses any host outside the dev-split allow-list before
-running `prisma migrate deploy` (never `prisma migrate dev`). The Vitest suite
-uses `TEST_DATABASE_URL` only and refuses to start if it equals the app database.
-A migration is never applied to the production branch; `db:test:reset` drops the
-test schema, so run it yourself or consent explicitly. Known schema drift that
-predates the school/college split is listed in `docs/drift.md` and is cleaned up
-in one dedicated migration before the production deploy.
+## Configuration
 
-## Security and demo boundaries
-
-- **Telegram is a DEMO-ONLY channel.** Production would use the Flutter app with
-  generic push notifications, not a consumer chat app.
-- **Synthetic data only.** The seed contains invented names and records.
-- The bot process is single-instance (Telegram long polling; two processes cause
-  a 409 conflict).
-- Every parent request is authorized: chat id → guardian → verified children →
-  data, always scoped to one institute.
-- The AI receives only pseudonymized, pre-calculated facts. Numbers, dates and
-  names in its reply are validated; on failure the deterministic template is
-  used.
-- Important actions are written to an append-only `audit_log`. Audit rows keep
-  outcomes and reference ids, never activation codes or the parent's question
-  text (a question forwarded to a teacher is stored on the escalation itself so
-  the teacher can answer it).
-- **Consent is an append-only log.** Each grant or withdrawal appends one row per
-  category (`data_processing`, `announcements`, `fee_alerts`); the latest row is
-  the current state. Answers, announcements, fee reminders and teacher replies
-  all check the same `hasConsent` function immediately before data is used or a
-  message is sent. `/withdraw` stops all three categories.
-- Errors shown to users are short and friendly; logs redact tokens, connection
-  strings and SQL text.
-
-## Deferred (not in this demo)
-
-- Flutter app and push notifications (Telegram replaces them here).
-- A staff/analytics dashboard.
-- Placement readiness scoring (college data tables exist since Phase 3; the
-  readiness band is planned for a later phase).
-- Complaints module.
-- Response caching.
-- Background job queue (pg-boss/Redis).
-- PDF/Excel import.
-
-## Repository layout
-
-```
-backend/
-  prisma/            schema, migrations, seed, summary, demo codes
-  src/
-    ai/              provider interface, Gemini + mock, prompt, validator
-    db/              Prisma client and DB retry helper
-    logging/         secret redaction and safe log text
-    notifications/   NotificationChannel + TelegramChannel
-    routes/          health endpoint
-    services/        authorization, answers, announcements, escalations, fees
-    telegram/        bot wiring and all user-facing messages
-  tests/             Vitest suites and the AI evaluation set
-DEMO.md              step-by-step demo script
-Agents.md            project rules
-```
+- `DATABASE_URL` defaults to `sqlite:///./student_records.db`. Set any PostgreSQL connection string to run against Postgres unchanged.
+- `GEMINI_API_KEY` is optional. Without it, file ingestion works using rule-based parsing and fuzzy matching, and the Assistant panel displays `Assistant needs an API key`.
+- Prior repository files are preserved under `/legacy`.

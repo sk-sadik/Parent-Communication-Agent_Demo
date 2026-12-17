@@ -4,16 +4,22 @@
 .env.*
 !.env.example
 
-# Dependencies / build output
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+*.db
+*.sqlite
+*.sqlite3
+backend/storage/
+
+# Frontend
 node_modules/
 dist/
-backend/node_modules/
-backend/dist/
-backend/src/generated/prisma/
-
-# Neon CLI local state
-.neon
-backend/.neon
+frontend/dist/
 
 # Logs
 *.log

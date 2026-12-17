@@ -1,0 +1,7 @@
+student_code,name,attendance,fees,remarks,marks
+STU001,Aarav Mehta,85%,"₹12,000",Initial note,70
+STU002,Diya Nair,92%,"12,000.50",-,88
+STU003,Rohan Kulkarni,N/A,"₹15,500",NA,76
+STU004,Priya Deshmukh,105%,,=SUM(A1:A2),91
+STU001,Aarav Mehta,89%,"₹14,000",Updated note,86
+STU999,Vikram Rao,90%,"₹12,000",Transfer student,82
