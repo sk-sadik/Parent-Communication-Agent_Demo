@@ -5,6 +5,9 @@ from sqlalchemy.orm import Session
 from app.assistant.tools import aggregate, get_student, list_attributes, query_students
 from app.llm.base import LLMProvider
 
+MAX_TOOL_ROUNDS = 5
+MAX_HISTORY_TURNS = 10
+
 TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "name": "list_attributes",
@@ -16,13 +19,13 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
     {
         "name": "get_student",
-        "description": "Look up a specific student by student_code or full_name.",
+        "description": "Look up a specific student by student_code, full_name, or telegram_id.",
         "parameters": {
             "type": "object",
             "properties": {
                 "identifier": {
                     "type": "string",
-                    "description": "Student code (e.g. STU001) or student name.",
+                    "description": "Student code (e.g. STU001), student name, or Telegram ID.",
                 }
             },
             "required": ["identifier"],
@@ -42,7 +45,17 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                             "attribute": {"type": "string"},
                             "op": {
                                 "type": "string",
-                                "enum": ["gt", "gte", "lt", "lte", "eq", "neq", "contains", "is_missing", "is_present"],
+                                "enum": [
+                                    "gt",
+                                    "gte",
+                                    "lt",
+                                    "lte",
+                                    "eq",
+                                    "neq",
+                                    "contains",
+                                    "is_missing",
+                                    "is_present",
+                                ],
                             },
                             "value": {},
                         },
@@ -114,40 +127,97 @@ def build_system_prompt(attributes: list[dict[str, Any]]) -> str:
         f"- {a['key']} ({a['label']}, type: {a['data_type']})" for a in attributes
     )
     return (
-        "You are a concise, factual records assistant for a teacher's Student Records Portal.\n"
-        "You can ONLY answer using the provided backend tools, which are already scoped to this teacher's classes and students.\n"
+        "You are a helpful assistant for teachers and parents. You can answer general questions about "
+        "education, study techniques, parenting, communication with schools, and anything else the user asks. "
+        "You also have tools to read this teacher's stored student records.\n\n"
         "Currently stored student parameters for this teacher:\n"
         f"{attr_lines}\n\n"
-        "Rules:\n"
-        "1. Always use tool calls to look up students, filter, or aggregate data.\n"
-        "2. Never write SQL or guess values.\n"
-        "3. If the teacher asks about a parameter that is NOT in the stored parameters list above, "
-        "state clearly that it is not stored and list the parameters that are currently stored.\n"
-        "4. Keep responses plain, specific, and accurate with exact student codes, names, and numbers."
+        "Tool use rules:\n"
+        "a. Use tools only when the question refers to stored records (a student, a class, or a stored parameter).\n"
+        "b. For general questions, answer directly and do not call any tool.\n"
+        "c. For personal advice about a specific student, call get_student first, then base the advice on the real values. Say which values you used.\n"
+        "d. Never invent student data. If a value is not stored, say it is not stored.\n"
+        "e. If the user asks about a parameter that does not exist, say so, list the stored parameters, and still give a useful general answer if one is possible.\n\n"
+        "Safety and guidance:\n"
+        "- For medical, legal, or mental-health questions, give general information and suggest consulting a qualified professional, without refusing to engage.\n"
+        "- Never include student data that this teacher cannot access."
     )
 
 
-def get_suggested_questions(db: Session, teacher_id: int) -> list[str]:
+def get_suggested_questions(db: Session, teacher_id: int) -> dict[str, list[str]]:
     attrs = list_attributes(db, teacher_id)["attributes"]
     keys = {a["key"]: a for a in attrs}
-    suggestions: list[str] = []
+    record_suggestions: list[str] = []
 
     if "library_fine" in keys:
-        suggestions.append("Who has a library fine above 50?")
+        record_suggestions.append("Who has a library fine above 50?")
     if "attendance" in keys:
-        suggestions.append("Which students have attendance below 85%?")
+        record_suggestions.append("Who has attendance below 75?")
     if "marks" in keys:
-        suggestions.append("Who are the top 5 students by marks?")
-        suggestions.append("What is the average marks across all students?")
+        record_suggestions.append("Who are the top 5 students by marks?")
+        record_suggestions.append("What is the average marks across all students?")
     if "fees" in keys:
-        suggestions.append("What is the total fees recorded?")
+        record_suggestions.append("What is the total fees recorded?")
     for a in attrs:
-        if not a["is_core"] and a["key"] != "library_fine" and len(suggestions) < 5:
-            suggestions.append(f"Show all students with {a['label']} values.")
+        if not a["is_core"] and a["key"] != "library_fine" and len(record_suggestions) < 5:
+            record_suggestions.append(f"Show all students with {a['label']} values.")
 
-    if not suggestions:
-        suggestions.append("What parameters are currently stored?")
-    return suggestions[:5]
+    if not record_suggestions:
+        record_suggestions.append("What parameters are currently stored?")
+
+    general_suggestions = [
+        "How can a student improve in maths?",
+        "How do I talk to parents about low attendance?",
+        "What study techniques help students remember concepts before exams?",
+    ]
+
+    return {
+        "records": record_suggestions[:5],
+        "general": general_suggestions,
+    }
+
+
+def _collect_based_on(
+    tool_name: str,
+    arguments: dict[str, Any],
+    result: dict[str, Any],
+    seen: list[str],
+) -> None:
+    def _add(attr_key: str, period: str | None = None) -> None:
+        label = f"{attr_key} ({period})" if period else attr_key
+        if label not in seen:
+            seen.append(label)
+
+    if tool_name == "get_student" and result.get("found") and not result.get("ambiguous"):
+        values = result.get("student", {}).get("values", {})
+        for key, entry in values.items():
+            _add(key, entry.get("period_label"))
+    elif tool_name == "query_students" and not result.get("error") and result.get("students"):
+        students = result["students"]
+        requested_keys: list[str] = []
+        for f in arguments.get("filters") or []:
+            if f.get("attribute"):
+                requested_keys.append(f["attribute"])
+        sort_attr = (arguments.get("sort") or {}).get("attribute")
+        if sort_attr and sort_attr not in {"student_code", "full_name"}:
+            requested_keys.append(sort_attr)
+
+        for key in requested_keys:
+            periods = {
+                s.get("values", {}).get(key, {}).get("period_label")
+                for s in students
+                if key in s.get("values", {})
+            }
+            periods.discard(None)
+            if periods:
+                for p in sorted(periods):
+                    _add(key, p)
+            elif any(key in s.get("values", {}) for s in students):
+                _add(key, None)
+    elif tool_name == "aggregate" and not result.get("error") and result.get("results"):
+        attr = result.get("attribute")
+        if attr:
+            _add(attr, arguments.get("period_label"))
 
 
 def run_assistant_chat(
@@ -161,17 +231,20 @@ def run_assistant_chat(
             "configured": False,
             "answer": "Assistant needs an API key",
             "tool_calls_made": [],
+            "based_on": [],
         }
 
     attrs = list_attributes(db, teacher_id)["attributes"]
     system_prompt = build_system_prompt(attrs)
 
+    recent_messages = messages[-MAX_HISTORY_TURNS:]
     conversation: list[dict[str, Any]] = [
-        {"role": m["role"], "content": m["content"]} for m in messages
+        {"role": m["role"], "content": m["content"]} for m in recent_messages
     ]
     tool_calls_made: list[dict[str, Any]] = []
+    based_on: list[str] = []
 
-    for _ in range(6):
+    for _ in range(MAX_TOOL_ROUNDS):
         resp = llm_provider.tool_call(
             system_prompt=system_prompt,
             messages=conversation,
@@ -183,14 +256,21 @@ def run_assistant_chat(
                 "configured": True,
                 "answer": resp.text or "No response generated.",
                 "tool_calls_made": tool_calls_made,
+                "based_on": based_on,
             }
 
         conversation.append(
             {
                 "role": "assistant",
                 "content": resp.text or "",
+                "raw_parts": resp.raw_parts,
                 "tool_calls": [
-                    {"id": tc.id, "name": tc.name, "arguments": tc.arguments}
+                    {
+                        "id": tc.id,
+                        "name": tc.name,
+                        "arguments": tc.arguments,
+                        "thought_signature": tc.thought_signature,
+                    }
                     for tc in resp.tool_calls
                 ],
             }
@@ -201,6 +281,7 @@ def run_assistant_chat(
             tool_calls_made.append(
                 {"name": tc.name, "arguments": tc.arguments, "result": result}
             )
+            _collect_based_on(tc.name, tc.arguments, result, based_on)
             conversation.append(
                 {
                     "role": "tool",
@@ -209,8 +290,15 @@ def run_assistant_chat(
                 }
             )
 
+    # Final synthesis pass without tools after reaching MAX_TOOL_ROUNDS
+    final_resp = llm_provider.tool_call(
+        system_prompt=system_prompt,
+        messages=conversation,
+        tools=[],
+    )
     return {
         "configured": True,
-        "answer": "Reached maximum tool-calling steps without a final summary.",
+        "answer": final_resp.text or "Reached maximum tool-calling rounds without a final summary.",
         "tool_calls_made": tool_calls_made,
+        "based_on": based_on,
     }

@@ -6,6 +6,7 @@ import { useAssistantChat, useAssistantStatus } from "../api/hooks";
 interface MessageItem {
   role: "user" | "assistant";
   content: string;
+  basedOn?: string[];
 }
 
 export function AssistantPage() {
@@ -18,7 +19,8 @@ export function AssistantPage() {
 
   const status = statusQuery.data;
   const configured = status?.configured ?? false;
-  const suggested = status?.suggested_questions ?? [];
+  const recordSuggestions = status?.suggested_question_groups?.records ?? status?.suggested_questions ?? [];
+  const generalSuggestions = status?.suggested_question_groups?.general ?? [];
   const storedAttributes = status?.attributes ?? [];
 
   const sendMessage = async (text: string) => {
@@ -33,8 +35,16 @@ export function AssistantPage() {
     setInput("");
 
     try {
-      const res = await chatMutation.mutateAsync(nextMessages);
-      setMessages([...nextMessages, { role: "assistant", content: res.answer }]);
+      const apiMessages = nextMessages.map(({ role, content }) => ({ role, content }));
+      const res = await chatMutation.mutateAsync(apiMessages);
+      setMessages([
+        ...nextMessages,
+        {
+          role: "assistant",
+          content: res.answer,
+          basedOn: res.based_on ?? [],
+        },
+      ]);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Unable to reach assistant.");
     }
@@ -64,9 +74,9 @@ export function AssistantPage() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div className="lg:col-span-2 bg-white border border-[#E5E7EB] rounded-[6px] flex flex-col min-h-[520px]">
+      <div className="lg:col-span-2 bg-white border border-[#E5E7EB] rounded-[6px] flex flex-col min-h-[540px]">
         <div className="px-4 py-3 border-b border-[#E5E7EB] flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#1F2937]">Records Assistant</h2>
+          <h2 className="text-sm font-semibold text-[#1F2937]">Assistant</h2>
           {!configured && (
             <span className="text-xs font-medium px-2.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded">
               Assistant needs an API key
@@ -84,7 +94,7 @@ export function AssistantPage() {
 
           {messages.length === 0 && configured && (
             <div className="text-sm text-gray-600">
-              Ask a question about your students or pick a suggested query from the panel on the right.
+              Ask a general question about teaching, study techniques, or parenting, or query your stored student records.
             </div>
           )}
 
@@ -97,13 +107,18 @@ export function AssistantPage() {
                   : "bg-[#F7F8FA] text-[#1F2937] border-[#E5E7EB] mr-10"
               }`}
             >
-              {m.content}
+              <div>{m.content}</div>
+              {m.role === "assistant" && m.basedOn && m.basedOn.length > 0 && (
+                <div className="mt-2 pt-1.5 border-t border-[#E5E7EB] text-xs text-gray-500">
+                  Based on: {m.basedOn.join(", ")}
+                </div>
+              )}
             </div>
           ))}
 
           {chatMutation.isPending && (
             <div className="bg-[#F7F8FA] border border-[#E5E7EB] rounded-[6px] px-3.5 py-2.5 text-sm text-gray-500 mr-10">
-              Querying stored records...
+              Thinking...
             </div>
           )}
         </div>
@@ -117,7 +132,9 @@ export function AssistantPage() {
               onChange={(e) => setInput(e.target.value)}
               disabled={!configured || chatMutation.isPending}
               placeholder={
-                configured ? "Ask about student attendance, marks, or custom parameters" : "Assistant needs an API key"
+                configured
+                  ? "Ask a general question or query student records"
+                  : "Assistant needs an API key"
               }
               aria-label="Ask a question"
               className="flex-1 h-9 px-3 bg-white border border-[#E5E7EB] rounded-[4px] text-sm text-[#1F2937] disabled:bg-[#F7F8FA] disabled:text-gray-500 focus:border-[#1F3A5F] focus:outline-none"
@@ -135,20 +152,39 @@ export function AssistantPage() {
       </div>
 
       <div className="space-y-4">
-        <div className="bg-white border border-[#E5E7EB] rounded-[6px] p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-[#1F2937]">Suggested questions</h3>
+        <div className="bg-white border border-[#E5E7EB] rounded-[6px] p-4 space-y-4">
           <div className="space-y-2">
-            {suggested.map((q) => (
-              <button
-                key={q}
-                type="button"
-                disabled={!configured || chatMutation.isPending}
-                onClick={() => void sendMessage(q)}
-                className="w-full text-left px-3 py-2 text-xs text-[#1F2937] bg-[#F7F8FA] border border-[#E5E7EB] rounded-[4px] hover:bg-gray-100 disabled:opacity-60"
-              >
-                {q}
-              </button>
-            ))}
+            <h3 className="text-sm font-semibold text-[#1F2937]">About your records</h3>
+            <div className="space-y-2">
+              {recordSuggestions.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  disabled={!configured || chatMutation.isPending}
+                  onClick={() => void sendMessage(q)}
+                  className="w-full text-left px-3 py-2 text-xs text-[#1F2937] bg-[#F7F8FA] border border-[#E5E7EB] rounded-[4px] hover:bg-gray-100 disabled:opacity-60"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-[#E5E7EB]">
+            <h3 className="text-sm font-semibold text-[#1F2937]">General</h3>
+            <div className="space-y-2">
+              {generalSuggestions.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  disabled={!configured || chatMutation.isPending}
+                  onClick={() => void sendMessage(q)}
+                  className="w-full text-left px-3 py-2 text-xs text-[#1F2937] bg-[#F7F8FA] border border-[#E5E7EB] rounded-[4px] hover:bg-gray-100 disabled:opacity-60"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     frontend_origin: str = "http://localhost:5173"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    enable_web_search: bool = False
     telegram_bot_token: str = ""
     max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB
     upload_storage_dir: str = str(ROOT_DIR / "backend" / "storage" / "uploads")

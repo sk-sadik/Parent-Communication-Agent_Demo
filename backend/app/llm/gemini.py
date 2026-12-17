@@ -107,7 +107,21 @@ class GeminiProvider(LLMProvider):
             )
             for t in tools
         ]
-        tool_config = types.Tool(function_declarations=declarations) if declarations else None
+        tool_list: list[types.Tool] = []
+        if declarations:
+            tool_list.append(types.Tool(function_declarations=declarations))
+        if settings.enable_web_search and not declarations:
+            tool_list.append(types.Tool(google_search=types.GoogleSearch()))
+
+        tool_config = (
+            types.ToolConfig(
+                function_calling_config=types.FunctionCallingConfig(
+                    mode=types.FunctionCallingConfigMode.AUTO
+                )
+            )
+            if declarations
+            else None
+        )
 
         contents: list[types.Content] = []
         for msg in messages:
@@ -115,18 +129,24 @@ class GeminiProvider(LLMProvider):
             if role == "user":
                 contents.append(types.Content(role="user", parts=[types.Part.from_text(text=msg["content"])]))
             elif role == "assistant":
-                parts: list[types.Part] = []
-                if msg.get("content"):
-                    parts.append(types.Part.from_text(text=msg["content"]))
-                for tc in msg.get("tool_calls", []):
-                    parts.append(
-                        types.Part.from_function_call(
-                            name=tc["name"],
-                            args=tc.get("arguments", {}),
+                if msg.get("raw_parts"):
+                    contents.append(types.Content(role="model", parts=list(msg["raw_parts"])))
+                else:
+                    parts: list[types.Part] = []
+                    if msg.get("content"):
+                        parts.append(types.Part.from_text(text=msg["content"]))
+                    for tc in msg.get("tool_calls", []):
+                        parts.append(
+                            types.Part(
+                                function_call=types.FunctionCall(
+                                    name=tc["name"],
+                                    args=tc.get("arguments", {}),
+                                ),
+                                thought_signature=tc.get("thought_signature"),
+                            )
                         )
-                    )
-                if parts:
-                    contents.append(types.Content(role="model", parts=parts))
+                    if parts:
+                        contents.append(types.Content(role="model", parts=parts))
             elif role == "tool":
                 contents.append(
                     types.Content(
@@ -142,8 +162,9 @@ class GeminiProvider(LLMProvider):
 
         config = types.GenerateContentConfig(
             system_instruction=system_prompt,
-            tools=[tool_config] if tool_config else None,
-            temperature=0.1,
+            tools=tool_list if tool_list else None,
+            tool_config=tool_config,
+            temperature=0.2,
         )
         resp = self._client.models.generate_content(
             model=self._model,
@@ -153,8 +174,10 @@ class GeminiProvider(LLMProvider):
 
         out_calls: list[ToolCall] = []
         text_parts: list[str] = []
-        if resp.candidates:
-            for part in resp.candidates[0].content.parts or []:
+        raw_parts: list[Any] = []
+        if resp.candidates and resp.candidates[0].content:
+            raw_parts = list(resp.candidates[0].content.parts or [])
+            for part in raw_parts:
                 if getattr(part, "function_call", None):
                     fc = part.function_call
                     out_calls.append(
@@ -162,14 +185,16 @@ class GeminiProvider(LLMProvider):
                             id=getattr(fc, "id", None) or fc.name,
                             name=fc.name,
                             arguments=dict(fc.args or {}),
+                            thought_signature=getattr(part, "thought_signature", None),
                         )
                     )
-                elif getattr(part, "text", None):
+                elif getattr(part, "text", None) and not getattr(part, "thought", False):
                     text_parts.append(part.text)
 
         return LLMToolResponse(
             text="\n".join(text_parts).strip() if text_parts else None,
             tool_calls=out_calls,
+            raw_parts=raw_parts or None,
         )
 
 

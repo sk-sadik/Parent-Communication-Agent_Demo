@@ -4,13 +4,15 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.config import settings
 from app.database import Base, get_db
 from app.main import app
 from app.rate_limit import login_rate_limiter
 
 
 @pytest.fixture(autouse=True)
-def _reset_rate_limiter():
+def _reset_rate_limiter(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "telegram_bot_token", "")
     login_rate_limiter.reset()
     yield
     login_rate_limiter.reset()

@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -22,7 +23,7 @@ async def lifespan(_app: FastAPI):
             bot_task.cancel()
             try:
                 await bot_task
-            except Exception:
+            except (asyncio.CancelledError, Exception):
                 pass
 
 

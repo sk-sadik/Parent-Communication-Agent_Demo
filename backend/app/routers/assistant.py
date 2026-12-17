@@ -28,10 +28,12 @@ def assistant_status(
 ):
     provider = get_llm_provider()
     attrs = list_attributes(db, teacher.id)["attributes"]
+    groups = get_suggested_questions(db, teacher.id)
     return {
         "configured": provider is not None,
         "message": None if provider is not None else "Assistant needs an API key",
-        "suggested_questions": get_suggested_questions(db, teacher.id),
+        "suggested_questions": groups["records"] + groups["general"],
+        "suggested_question_groups": groups,
         "attributes": attrs,
     }
 

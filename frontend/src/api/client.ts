@@ -223,12 +223,17 @@ export interface AssistantStatusResponse {
   configured: boolean;
   message: string | null;
   suggested_questions: string[];
+  suggested_question_groups?: {
+    records: string[];
+    general: string[];
+  };
   attributes: AttributeItem[];
 }
 
 export interface AssistantChatResponse {
   configured: boolean;
   answer: string;
+  based_on?: string[];
   tool_calls_made: Array<{
     name: string;
     arguments: Record<string, unknown>;
