@@ -189,9 +189,16 @@ def test_scenario_d_messy_csv_cleaning_dedup_unmatched_and_create_on_commit(
     assert "remarks" not in students["STU002"]
     # STU004: formula escaped
     assert students["STU004"]["remarks"]["value_text"] == "'=SUM(A1:A2)"
-    # STU999 created and populated
+    # STU999 created and populated with a Telegram ID
     assert "STU999" in students
     assert students["STU999"]["marks"]["value_number"] == 82.0
+
+    # Search by Telegram ID works on GET /api/students
+    tg_search = client.get(f"/api/students?class_id={class_id}&search=PARENT-STU999").json()
+    assert tg_search["total"] == 1
+    assert tg_search["items"][0]["telegram_id"] == "PARENT-STU999"
+    stu999_profile = client.get(f"/api/students/{tg_search['items'][0]['id']}").json()
+    assert stu999_profile["telegram_id"] == "PARENT-STU999"
 
 
 def test_scenario_e_pdf_matches_equivalent_csv(

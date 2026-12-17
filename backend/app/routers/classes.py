@@ -101,7 +101,11 @@ def list_students(
     if search and search.strip():
         pattern = f"%{search.strip()}%"
         base_stmt = base_stmt.where(
-            or_(Student.student_code.ilike(pattern), Student.full_name.ilike(pattern))
+            or_(
+                Student.student_code.ilike(pattern),
+                Student.full_name.ilike(pattern),
+                Student.telegram_id.ilike(pattern),
+            )
         )
 
     total = db.scalar(select(func.count()).select_from(base_stmt.subquery())) or 0
@@ -167,6 +171,7 @@ def list_students(
                 "class_name": class_label,
                 "student_code": student.student_code,
                 "full_name": student.full_name,
+                "telegram_id": student.telegram_id,
                 "values": latest_values_by_student.get(student.id, {}),
             }
         )
@@ -247,5 +252,6 @@ def get_student_profile(
         "academic_year": classroom.academic_year,
         "student_code": student.student_code,
         "full_name": student.full_name,
+        "telegram_id": student.telegram_id,
         "parameters": parameters,
     }

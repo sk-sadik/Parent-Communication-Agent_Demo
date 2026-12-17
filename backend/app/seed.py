@@ -1,9 +1,23 @@
+import re
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import hash_password
 from app.database import SessionLocal
 from app.models import AttributeDefinition, ClassRoom, Student, Teacher
+
+
+def generate_student_telegram_id(db: Session, student_code: str) -> str:
+    """Generate a unique Telegram start ID (e.g. PARENT-STU001) for a student."""
+    clean_code = re.sub(r"[^A-Z0-9]+", "", student_code.strip().upper()) or "STUDENT"
+    base = f"PARENT-{clean_code}"
+    candidate = base
+    suffix = 2
+    while db.scalar(select(Student.id).where(Student.telegram_id == candidate)) is not None:
+        candidate = f"{base}-{suffix}"
+        suffix += 1
+    return candidate
 
 CORE_ATTRIBUTES = [
     {
@@ -127,14 +141,27 @@ def seed_demo_data(db: Session) -> dict[str, int]:
         db.add(classroom)
         db.flush()
 
-    existing_codes = set(
-        db.scalars(select(Student.student_code).where(Student.class_id == classroom.id)).all()
-    )
+    existing_students = {
+        s.student_code: s
+        for s in db.scalars(select(Student).where(Student.class_id == classroom.id)).all()
+    }
     added_students = 0
     for code, full_name in DEMO_STUDENTS:
-        if code not in existing_codes:
-            db.add(Student(class_id=classroom.id, student_code=code, full_name=full_name))
+        existing = existing_students.get(code)
+        if existing is None:
+            db.add(
+                Student(
+                    class_id=classroom.id,
+                    student_code=code,
+                    full_name=full_name,
+                    telegram_id=generate_student_telegram_id(db, code),
+                )
+            )
+            db.flush()
             added_students += 1
+        elif not existing.telegram_id:
+            existing.telegram_id = generate_student_telegram_id(db, code)
+            db.flush()
 
     db.commit()
     total_students = len(

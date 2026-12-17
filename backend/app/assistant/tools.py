@@ -76,6 +76,7 @@ def get_student(db: Session, teacher_id: int, identifier: str) -> dict[str, Any]
             or_(
                 Student.student_code.ilike(ident),
                 Student.full_name.ilike(f"%{ident}%"),
+                Student.telegram_id.ilike(ident),
             ),
         )
         .order_by(Student.student_code.asc())
@@ -88,7 +89,9 @@ def get_student(db: Session, teacher_id: int, identifier: str) -> dict[str, Any]
     exact = [
         (s, c)
         for s, c in rows
-        if s.student_code.lower() == ident.lower() or s.full_name.lower() == ident.lower()
+        if s.student_code.lower() == ident.lower()
+        or s.full_name.lower() == ident.lower()
+        or (s.telegram_id and s.telegram_id.lower() == ident.lower())
     ]
     if len(exact) == 1:
         rows = exact
@@ -102,6 +105,7 @@ def get_student(db: Session, teacher_id: int, identifier: str) -> dict[str, Any]
                     "student_id": s.id,
                     "student_code": s.student_code,
                     "full_name": s.full_name,
+                    "telegram_id": s.telegram_id,
                     "class_name": f"{c.name} {c.section}".strip(),
                 }
                 for s, c in rows[:10]
@@ -117,6 +121,7 @@ def get_student(db: Session, teacher_id: int, identifier: str) -> dict[str, Any]
             "student_id": student.id,
             "student_code": student.student_code,
             "full_name": student.full_name,
+            "telegram_id": student.telegram_id,
             "class_name": f"{classroom.name} {classroom.section}".strip(),
             "values": latest_map.get(student.id, {}),
         },

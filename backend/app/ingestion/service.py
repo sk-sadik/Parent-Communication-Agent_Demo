@@ -18,6 +18,7 @@ from app.ingestion.normalizer import (
 from app.ingestion.reader import IngestionError, read_file
 from app.llm.base import LLMProvider
 from app.models import AttributeDefinition, ClassRoom, Student, StudentValue, Upload
+from app.seed import generate_student_telegram_id
 
 
 def _save_upload_to_disk(file_bytes: bytes, filename: str) -> str:
@@ -311,6 +312,7 @@ def commit_upload(
                     class_id=upload.class_id,
                     student_code=code,
                     full_name=full_name,
+                    telegram_id=generate_student_telegram_id(db, code),
                     created_by_upload_id=upload.id,
                 )
                 db.add(student)

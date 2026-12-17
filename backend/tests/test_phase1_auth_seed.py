@@ -31,6 +31,7 @@ def test_seed_creates_demo_teacher_class_students_and_core_attributes(db_session
     students = db_session.scalars(select(Student).where(Student.class_id == classes[0].id)).all()
     assert len(students) == 20
     assert all(s.created_by_upload_id is None for s in students)
+    assert all(s.telegram_id == f"PARENT-{s.student_code}" for s in students)
 
 
 def test_register_seeds_core_attributes_and_sets_httponly_samesite_lax_cookie(

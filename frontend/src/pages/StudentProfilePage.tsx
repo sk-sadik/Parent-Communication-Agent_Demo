@@ -60,9 +60,17 @@ export function StudentProfilePage() {
           </div>
           <h2 className="text-lg font-semibold text-[#1F2937] mt-0.5">{profile.full_name}</h2>
         </div>
-        <div className="text-sm text-gray-600 flex items-center gap-4">
+        <div className="text-sm text-gray-600 flex flex-wrap items-center gap-4">
           <span>Class: {profile.class_name}</span>
           <span>Academic year: {profile.academic_year}</span>
+          {profile.telegram_id && (
+            <span>
+              Telegram ID:{" "}
+              <code className="font-mono text-xs text-[#1F2937] bg-[#F7F8FA] border border-[#E5E7EB] px-2 py-0.5 rounded-[4px]">
+                {profile.telegram_id}
+              </code>
+            </span>
+          )}
         </div>
       </div>
 

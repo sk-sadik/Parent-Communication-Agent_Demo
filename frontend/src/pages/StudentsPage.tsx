@@ -9,7 +9,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Search } from "lucide-react";
+import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Columns3, Copy, Search } from "lucide-react";
 import { StudentRow } from "../api/client";
 import { useAttributes, useClasses, useStudents } from "../api/hooks";
 import { TableSkeleton } from "../components/Skeleton";
@@ -37,6 +37,14 @@ export function StudentsPage() {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopyTelegramId = (e: React.MouseEvent, telegramId: string) => {
+    e.stopPropagation();
+    void navigator.clipboard?.writeText(telegramId);
+    setCopiedId(telegramId);
+    setTimeout(() => setCopiedId((prev) => (prev === telegramId ? null : prev)), 1500);
+  };
 
   useEffect(() => {
     if (!selectedClassId && classes.length > 0) {
@@ -75,6 +83,35 @@ export function StudentsPage() {
           <span className="font-medium text-[#1F2937]">{String(info.getValue())}</span>
         ),
       },
+      {
+        accessorKey: "telegram_id",
+        header: "Telegram ID",
+        cell: (info) => {
+          const val = info.getValue() as string | null;
+          if (!val) return <span className="text-gray-400">—</span>;
+          const isCopied = copiedId === val;
+          return (
+            <div className="inline-flex items-center gap-1.5">
+              <span className="font-mono text-xs text-[#1F2937] bg-[#F7F8FA] border border-[#E5E7EB] px-2 py-0.5 rounded-[4px] tabular-nums">
+                {val}
+              </span>
+              <button
+                type="button"
+                onClick={(e) => handleCopyTelegramId(e, val)}
+                title="Copy Telegram ID for parent bot /start"
+                aria-label={`Copy Telegram ID ${val}`}
+                className="p-1 text-gray-400 hover:text-[#1F3A5F] rounded focus-visible:outline-2 focus-visible:outline-[#1F3A5F]"
+              >
+                {isCopied ? (
+                  <Check size={16} strokeWidth={1.5} className="text-emerald-700" />
+                ) : (
+                  <Copy size={16} strokeWidth={1.5} />
+                )}
+              </button>
+            </div>
+          );
+        },
+      },
     ];
 
     const dynamicCols: ColumnDef<StudentRow>[] = attributes.map((attr) => {
@@ -106,7 +143,7 @@ export function StudentsPage() {
     });
 
     return [...baseCols, ...dynamicCols];
-  }, [attributes]);
+  }, [attributes, copiedId]);
 
   const table = useReactTable({
     data: rows,
@@ -166,7 +203,7 @@ export function StudentsPage() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search code or name"
+              placeholder="Search code, name, or Telegram ID"
               aria-label="Search students"
               className="h-9 pl-8 pr-3 w-56 bg-white border border-[#E5E7EB] rounded-[4px] text-sm text-[#1F2937] focus:border-[#1F3A5F] focus:outline-none"
             />
