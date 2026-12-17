@@ -162,14 +162,18 @@ interface CollegeStudentSeed {
   roll_number: string;
   program_id: string;
   semester_no: number;
-  base_cgpa: number;
+  // Snapshot of the CGPA the marks below produce (hand-checked in
+  // tests/phase3-college.test.ts).
+  current_cgpa: number;
+  total_credits: number;
 }
 
+// Two final-year students (semester 7) and two mid-course students.
 const COLLEGE_STUDENTS: CollegeStudentSeed[] = [
-  { id: "stu-cse-001", name: "Arjun Rao", roll_number: "20CS001", program_id: "prog-btech-cse-001", semester_no: 4, base_cgpa: 8.2 },
-  { id: "stu-cse-002", name: "Priya Sharma", roll_number: "20CS002", program_id: "prog-btech-cse-001", semester_no: 4, base_cgpa: 7.8 },
-  { id: "stu-cse-003", name: "Karthik Menon", roll_number: "20CS003", program_id: "prog-btech-cse-001", semester_no: 4, base_cgpa: 6.5 },
-  { id: "stu-cse-004", name: "Sneha Reddy", roll_number: "20CS004", program_id: "prog-btech-cse-001", semester_no: 4, base_cgpa: 8.9 },
+  { id: "stu-cse-001", name: "Arjun Rao", roll_number: "20CS001", program_id: "prog-btech-cse-001", semester_no: 7, current_cgpa: 8.86, total_credits: 7 },
+  { id: "stu-cse-002", name: "Priya Sharma", roll_number: "20CS002", program_id: "prog-btech-cse-001", semester_no: 7, current_cgpa: 7.0, total_credits: 3 },
+  { id: "stu-cse-003", name: "Karthik Menon", roll_number: "20CS003", program_id: "prog-btech-cse-001", semester_no: 5, current_cgpa: 6.0, total_credits: 4 },
+  { id: "stu-cse-004", name: "Sneha Reddy", roll_number: "20CS004", program_id: "prog-btech-cse-001", semester_no: 5, current_cgpa: 9.0, total_credits: 4 },
 ];
 
 const COLLEGE_LINKS: LinkSeed[] = [
@@ -194,11 +198,11 @@ const COLLEGE_PROGRAMS = [
 
 const COLLEGE_COURSES = [
   { id: "course-cs101", name: "Programming Fundamentals", code: "CS101", semester_no: 1, credits: 4 },
-  { id: "course-cs102", name: "Data Structures", code: "CS102", semester_no: 2, credits: 4 },
+  { id: "course-cs102", name: "Data Structures", code: "CS102", semester_no: 2, credits: 3 },
   { id: "course-cs201", name: "Database Systems", code: "CS201", semester_no: 3, credits: 4 },
   { id: "course-cs202", name: "Operating Systems", code: "CS202", semester_no: 4, credits: 4 },
-  { id: "course-cs301", name: "Computer Networks", code: "CS301", semester_no: 5, credits: 4 },
-  { id: "course-cs302", name: "Software Engineering", code: "CS302", semester_no: 6, credits: 4 },
+  { id: "course-cs301", name: "Computer Networks", code: "CS301", semester_no: 7, credits: 3 },
+  { id: "course-cs401", name: "Software Engineering", code: "CS401", semester_no: 8, credits: 3 },
 ];
 
 const COLLEGE_SEMESTERS = [
@@ -213,8 +217,8 @@ const COLLEGE_SEMESTERS = [
 ];
 
 const COLLEGE_EVENTS = [
-  { id: "event-cse-001", title: "Annual Tech Fest", date: "2026-10-15", description: "College technical festival with coding competitions." },
-  { id: "event-cse-002", title: "Placement Drive Orientation", date: "2026-09-01", description: "Orientation for final year placement drive." },
+  { id: "event-cse-001", title: "Annual Tech Fest", date: "2026-10-15", description: "College technical festival with coding competitions.", department_id: null, program_id: null },
+  { id: "event-cse-002", title: "Placement Drive Orientation", date: "2026-09-01", description: "Orientation for final year placement drive.", department_id: "dept-cse-001", program_id: "prog-btech-cse-001" },
 ];
 
 const COLLEGE_DRIVES = [
@@ -236,27 +240,34 @@ const COLLEGE_OUTCOMES = [
 ];
 
 const COLLEGE_PLACEMENT_PROFILES = [
-  { id: "profile-cse-001", student_id: "stu-cse-001", cgpa: 8.2, backlogs: 0, skills: "Java,Python,React", readiness_estimate: "Moderate" },
-  { id: "profile-cse-002", student_id: "stu-cse-002", cgpa: 7.8, backlogs: 1, skills: "Python,SQL", readiness_estimate: "Lower" },
-  { id: "profile-cse-003", student_id: "stu-cse-003", cgpa: 6.5, backlogs: 2, skills: "C,Java", readiness_estimate: "Lower" },
-  { id: "profile-cse-004", student_id: "stu-cse-004", cgpa: 8.9, backlogs: 0, skills: "Java,Python,System Design", readiness_estimate: "Higher" },
+  { id: "profile-cse-001", student_id: "stu-cse-001", cgpa: 8.86, backlogs: 0, attendance_percentage: 92.5, aptitude_score: 78, technical_score: 85, communication_score: 72, projects: 2, internships: 1, certifications: 1 },
+  { id: "profile-cse-002", student_id: "stu-cse-002", cgpa: 7.0, backlogs: 1, attendance_percentage: 81.4, aptitude_score: 64, technical_score: 70, communication_score: 68, projects: 1, internships: 0, certifications: 0 },
+  { id: "profile-cse-003", student_id: "stu-cse-003", cgpa: 6.0, backlogs: 2, attendance_percentage: 74.2, aptitude_score: 55, technical_score: 58, communication_score: 60, projects: 1, internships: 0, certifications: 0 },
+  { id: "profile-cse-004", student_id: "stu-cse-004", cgpa: 9.0, backlogs: 0, attendance_percentage: 96.0, aptitude_score: 88, technical_score: 91, communication_score: 84, projects: 3, internships: 2, certifications: 2 },
 ];
 
-// College semester marks (SGPA/CGPA calculation data)
-// Semester 4 courses: CS201 (Database Systems, 4 credits), CS202 (Operating Systems, 4 credits)
+// College marks drive the CGPA calculation (see cgpaService). The numbers are
+// chosen so the expected SGPA/CGPA can be checked by hand:
+//   stu-cse-001, semester 3:  CS201, 4 credits, 76/100 -> 8 points -> SGPA 8.00
+//   stu-cse-001, semester 7:  CS301, 3 credits, 92/100 -> 10 points -> SGPA 10.00
+//   CGPA = (8*4 + 10*3) / (4 + 3) = 62/7 = 8.86
+const COLLEGE_MARKS = [
+  { id: "cmark-cse-001-s3", student_id: "stu-cse-001", semester_id: "sem-cse-3", course_id: "course-cs201", subject: "Database Systems", credits: 4, score: 76 },
+  { id: "cmark-cse-001-s7", student_id: "stu-cse-001", semester_id: "sem-cse-7", course_id: "course-cs301", subject: "Computer Networks", credits: 3, score: 92 },
+  { id: "cmark-cse-002-s7", student_id: "stu-cse-002", semester_id: "sem-cse-7", course_id: "course-cs301", subject: "Computer Networks", credits: 3, score: 68 },
+  { id: "cmark-cse-003-s4", student_id: "stu-cse-003", semester_id: "sem-cse-4", course_id: "course-cs202", subject: "Operating Systems", credits: 4, score: 55 },
+  { id: "cmark-cse-004-s4", student_id: "stu-cse-004", semester_id: "sem-cse-4", course_id: "course-cs202", subject: "Operating Systems", credits: 4, score: 88 },
+];
+
+// Cached semester rows, one per student per semester/course. `sgpa` is that
+// semester's SGPA and `total_credits` the credits it covers, so aggregating
+// these rows reproduces the CGPA that cgpaService computes from the marks.
 const COLLEGE_SEMESTER_MARKS = [
-  // stu-cse-001, Semester 4
-  { id: "semmark-cse-001-1", student_id: "stu-cse-001", semester_id: "sem-cse-4", course_id: "course-cs201", sgpa: 8.5, total_credits: 8 },
-  { id: "semmark-cse-001-2", student_id: "stu-cse-001", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 7.8, total_credits: 8 },
-  // stu-cse-002, Semester 4
-  { id: "semmark-cse-002-1", student_id: "stu-cse-002", semester_id: "sem-cse-4", course_id: "course-cs201", sgpa: 7.0, total_credits: 8 },
-  { id: "semmark-cse-002-2", student_id: "stu-cse-002", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 8.2, total_credits: 8 },
-  // stu-cse-003, Semester 4
-  { id: "semmark-cse-003-1", student_id: "stu-cse-003", semester_id: "sem-cse-4", course_id: "course-cs201", sgpa: 6.0, total_credits: 8 },
-  { id: "semmark-cse-003-2", student_id: "stu-cse-003", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 6.8, total_credits: 8 },
-  // stu-cse-004, Semester 4
-  { id: "semmark-cse-004-1", student_id: "stu-cse-004", semester_id: "sem-cse-4", course_id: "course-cs201", sgpa: 9.2, total_credits: 8 },
-  { id: "semmark-cse-004-2", student_id: "stu-cse-004", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 8.5, total_credits: 8 },
+  { id: "semmark-cse-001-s3", student_id: "stu-cse-001", semester_id: "sem-cse-3", course_id: "course-cs201", sgpa: 8.0, total_credits: 4 },
+  { id: "semmark-cse-001-s7", student_id: "stu-cse-001", semester_id: "sem-cse-7", course_id: "course-cs301", sgpa: 10.0, total_credits: 3 },
+  { id: "semmark-cse-002-s7", student_id: "stu-cse-002", semester_id: "sem-cse-7", course_id: "course-cs301", sgpa: 7.0, total_credits: 3 },
+  { id: "semmark-cse-003-s4", student_id: "stu-cse-003", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 6.0, total_credits: 4 },
+  { id: "semmark-cse-004-s4", student_id: "stu-cse-004", semester_id: "sem-cse-4", course_id: "course-cs202", sgpa: 9.0, total_credits: 4 },
 ];
 
 interface FeeSeed {
@@ -331,24 +342,43 @@ async function runWithConcurrency<T>(
   await Promise.all(workers);
 }
 
+// Row counts the seed owns in the demo SCHOOL institute. Counts are
+// institute-scoped so the college fixtures below cannot make them drift.
 export const EXPECTED_COUNTS = {
-  institute: 2,
-  teacher: 3,
-  student: 11,
-  guardian: 6,
-  guardian_student_link: 11,
-  activation_code: 10,
+  institute: 1,
+  teacher: TEACHERS.length,
+  student: STUDENTS.length,
+  guardian: GUARDIANS.length,
+  guardian_student_link: LINKS.length,
+  activation_code: ACTIVATION_CODES.length,
   attendance: ATTENDANCE_DAYS.length * STUDENTS.length,
   marks: STUDENTS.length * SUBJECTS.length * TESTS.length,
   announcement: 3,
   fee: FEES.length,
   escalation: 2,
   audit_log: 2,
-  // College tables
+} as const;
+
+// Row counts the seed owns in the demo COLLEGE institute.
+export const COLLEGE_EXPECTED_COUNTS = {
+  institute: 1,
+  teacher: COLLEGE_TEACHERS.length,
+  student: COLLEGE_STUDENTS.length,
+  guardian: COLLEGE_GUARDIANS.length,
+  guardian_student_link: COLLEGE_LINKS.length,
+  activation_code: COLLEGE_ACTIVATION_CODES.length,
+  attendance: 0,
+  marks: COLLEGE_MARKS.length,
+  announcement: 0,
+  fee: 0,
+  escalation: 0,
+  audit_log: 0,
+  // College structure
   department: COLLEGE_DEPARTMENTS.length,
   program: COLLEGE_PROGRAMS.length,
   course: COLLEGE_COURSES.length,
   semester: COLLEGE_SEMESTERS.length,
+  semester_mark: COLLEGE_SEMESTER_MARKS.length,
   event: COLLEGE_EVENTS.length,
   placement_profile: COLLEGE_PLACEMENT_PROFILES.length,
   placement_drive: COLLEGE_DRIVES.length,
@@ -770,16 +800,19 @@ export async function seed(): Promise<void> {
     }),
   );
 
-  // College teachers
+  // College teachers. `assigned_class` is "" rather than null because the live
+  // database still has teacher.assigned_class NOT NULL (pre-existing drift,
+  // see docs/drift.md). A college teacher has no class, so an empty label keeps
+  // the column honest without inventing a class.
   await runWithConcurrency(COLLEGE_TEACHERS, 4, (teacher) =>
     prisma.teacher.upsert({
       where: { id: teacher.id },
-      update: { name: teacher.name, assigned_class: null, email: teacher.email, password_hash: createHash("sha256").update(teacher.password).digest("hex") },
+      update: { name: teacher.name, assigned_class: "", email: teacher.email, password_hash: createHash("sha256").update(teacher.password).digest("hex") },
       create: {
         id: teacher.id,
         institute_id: COLLEGE_INSTITUTE_ID,
         name: teacher.name,
-        assigned_class: null,
+        assigned_class: "",
         email: teacher.email,
         password_hash: createHash("sha256").update(teacher.password).digest("hex"),
       },
@@ -790,7 +823,16 @@ export async function seed(): Promise<void> {
   await runWithConcurrency(COLLEGE_STUDENTS, 4, (student) =>
     prisma.student.upsert({
       where: { id: student.id },
-      update: { name: student.name, class: "", roll_number: student.roll_number, program_id: student.program_id, semester_no: student.semester_no },
+      update: {
+        name: student.name,
+        class: "",
+        roll_number: student.roll_number,
+        program_id: student.program_id,
+        semester_no: student.semester_no,
+        current_semester: student.semester_no,
+        current_cgpa: student.current_cgpa,
+        total_credits: student.total_credits,
+      },
       create: {
         id: student.id,
         institute_id: COLLEGE_INSTITUTE_ID,
@@ -799,6 +841,9 @@ export async function seed(): Promise<void> {
         roll_number: student.roll_number,
         program_id: student.program_id,
         semester_no: student.semester_no,
+        current_semester: student.semester_no,
+        current_cgpa: student.current_cgpa,
+        total_credits: student.total_credits,
       },
     }),
   );
@@ -858,13 +903,21 @@ export async function seed(): Promise<void> {
   await runWithConcurrency(COLLEGE_EVENTS, 4, (event) =>
     prisma.event.upsert({
       where: { id: event.id },
-      update: { title: event.title, description: event.description, date: day(event.date) },
+      update: {
+        title: event.title,
+        description: event.description,
+        date: day(event.date),
+        department_id: event.department_id,
+        program_id: event.program_id,
+      },
       create: {
         id: event.id,
         institute_id: COLLEGE_INSTITUTE_ID,
         title: event.title,
         description: event.description,
         date: day(event.date),
+        department_id: event.department_id,
+        program_id: event.program_id,
       },
     }),
   );
@@ -930,19 +983,69 @@ export async function seed(): Promise<void> {
     }),
   );
 
-  // College placement profiles
+  // College placement profiles (readiness inputs only, no protected attributes)
   await runWithConcurrency(COLLEGE_PLACEMENT_PROFILES, 4, (profile) =>
     prisma.placementProfile.upsert({
       where: { id: profile.id },
-      update: { cgpa: profile.cgpa, backlogs: profile.backlogs, skills: profile.skills, readiness_estimate: profile.readiness_estimate },
+      update: {
+        cgpa: profile.cgpa,
+        backlogs: profile.backlogs,
+        attendance_percentage: profile.attendance_percentage,
+        aptitude_score: profile.aptitude_score,
+        technical_score: profile.technical_score,
+        communication_score: profile.communication_score,
+        projects: profile.projects,
+        internships: profile.internships,
+        certifications: profile.certifications,
+      },
       create: {
         id: profile.id,
         institute_id: COLLEGE_INSTITUTE_ID,
         student_id: profile.student_id,
         cgpa: profile.cgpa,
         backlogs: profile.backlogs,
-        skills: profile.skills,
-        readiness_estimate: profile.readiness_estimate,
+        attendance_percentage: profile.attendance_percentage,
+        aptitude_score: profile.aptitude_score,
+        technical_score: profile.technical_score,
+        communication_score: profile.communication_score,
+        projects: profile.projects,
+        internships: profile.internships,
+        certifications: profile.certifications,
+      },
+    }),
+  );
+
+  // College marks: these are what cgpaService reads. semester_id + credits are
+  // required, and the legacy `subject` string stays because Mark.subject is
+  // still NOT NULL in the database (documented in docs/drift.md).
+  const collegeMarkRows = COLLEGE_MARKS.map((mark) => ({
+    ...mark,
+    test_name: "Semester Exam",
+    date: mark.semester_id === "sem-cse-3" ? "2025-11-20" : mark.semester_id === "sem-cse-4" ? "2026-04-20" : "2026-11-10",
+  }));
+
+  await runWithConcurrency(collegeMarkRows, 4, (row) =>
+    prisma.mark.upsert({
+      where: { id: row.id },
+      update: {
+        subject: row.subject,
+        credits: row.credits,
+        score: row.score,
+        max_score: 100,
+        date: day(row.date),
+        semester_id: row.semester_id,
+      },
+      create: {
+        id: row.id,
+        institute_id: COLLEGE_INSTITUTE_ID,
+        student_id: row.student_id,
+        subject: row.subject,
+        test_name: row.test_name,
+        score: row.score,
+        max_score: 100,
+        credits: row.credits,
+        date: day(row.date),
+        semester_id: row.semester_id,
       },
     }),
   );
@@ -996,10 +1099,16 @@ if (isDirectRun) {
     await seed();
     console.log("Seed complete.");
     console.log(
-      `  institute 1, teachers ${EXPECTED_COUNTS.teacher}, students ${EXPECTED_COUNTS.student}, ` +
+      `  school: teachers ${EXPECTED_COUNTS.teacher}, students ${EXPECTED_COUNTS.student}, ` +
         `guardians ${EXPECTED_COUNTS.guardian}, attendance ${EXPECTED_COUNTS.attendance}, ` +
         `marks ${EXPECTED_COUNTS.marks}, fees ${EXPECTED_COUNTS.fee}, ` +
         `activation codes ${EXPECTED_COUNTS.activation_code}`,
+    );
+    console.log(
+      `  college: teachers ${COLLEGE_EXPECTED_COUNTS.teacher}, students ${COLLEGE_EXPECTED_COUNTS.student}, ` +
+        `courses ${COLLEGE_EXPECTED_COUNTS.course}, semesters ${COLLEGE_EXPECTED_COUNTS.semester}, ` +
+        `semester marks ${COLLEGE_EXPECTED_COUNTS.semester_mark}, events ${COLLEGE_EXPECTED_COUNTS.event}, ` +
+        `placement profiles ${COLLEGE_EXPECTED_COUNTS.placement_profile}, drives ${COLLEGE_EXPECTED_COUNTS.placement_drive}`,
     );
 
     // A fresh `db:reset` prints the codes so the demo can start immediately.
@@ -1021,6 +1130,17 @@ if (isDirectRun) {
     console.log(`\nLinked Telegram chats: ${linkedGuardians} guardian(s).`);
     if (linkedGuardians === 0) {
       console.log("No Telegram links (expected after a fresh db:reset).");
+    }
+
+    // College demo logins. Credentials belong in the seed output, not the README.
+    const collegeTeacher = COLLEGE_TEACHERS[0];
+    const collegeGuardianCode = COLLEGE_ACTIVATION_CODES.find((entry) => entry.role === "guardian");
+    console.log("\nCollege demo (Sunrise Institute of Technology):");
+    if (collegeTeacher) {
+      console.log(`  teacher login  ${collegeTeacher.email} / ${collegeTeacher.password}`);
+    }
+    if (collegeGuardianCode) {
+      console.log(`  parent code    ${collegeGuardianCode.code} (Telegram activation code)`);
     }
   } catch (error) {
     console.error("Seed error:", error);

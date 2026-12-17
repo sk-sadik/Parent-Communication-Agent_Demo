@@ -69,6 +69,58 @@ function formatDate(value: Date | null): string {
   return value.toISOString().slice(0, 10);
 }
 
+// Phase 2/3 structure: school classes vs college departments/programs/courses.
+async function countStructure(): Promise<Record<string, number>> {
+  const [
+    classes,
+    sections,
+    subjects,
+    teacherClasses,
+    departments,
+    programs,
+    courses,
+    semesters,
+    semesterMarks,
+    events,
+    profiles,
+    drives,
+    applications,
+    outcomes,
+  ] = await Promise.all([
+    prisma.class.count(),
+    prisma.section.count(),
+    prisma.subject.count(),
+    prisma.teacherClass.count(),
+    prisma.department.count(),
+    prisma.program.count(),
+    prisma.course.count(),
+    prisma.semester.count(),
+    prisma.semesterMark.count(),
+    prisma.event.count(),
+    prisma.placementProfile.count(),
+    prisma.placementDrive.count(),
+    prisma.placementApplication.count(),
+    prisma.placementOutcome.count(),
+  ]);
+
+  return {
+    class: classes,
+    section: sections,
+    subject: subjects,
+    teacher_class: teacherClasses,
+    department: departments,
+    program: programs,
+    course: courses,
+    semester: semesters,
+    semester_mark: semesterMarks,
+    event: events,
+    placement_profile: profiles,
+    placement_drive: drives,
+    placement_application: applications,
+    placement_outcome: outcomes,
+  };
+}
+
 async function main(): Promise<void> {
   const counts = await countAll();
 
@@ -77,6 +129,12 @@ async function main(): Promise<void> {
   console.log("Rows per table:");
   for (const table of TABLES) {
     console.log(`  ${table.padEnd(22)} ${counts[table] ?? 0}`);
+  }
+
+  const structure = await countStructure();
+  console.log("\nSchool/college structure:");
+  for (const [table, value] of Object.entries(structure)) {
+    console.log(`  ${table.padEnd(22)} ${value}`);
   }
 
   const guardians = await prisma.guardian.findMany({

@@ -1,28 +1,46 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../src/db/prisma.js";
-import { calculateCGPA, calculateSemesterGPA, percentageToGradePoints } from "../src/services/cgpaService.js";
+import {
+  calculateCGPA,
+  calculateSemesterGPA,
+  percentageToGradePoints,
+  updateStudentCGPA,
+} from "../src/services/cgpaService.js";
 
 // College institute id used by the seed. Tests create their own institute
 // to avoid polluting the demo data.
 const COLLEGE_INSTITUTE_ID = "inst-test-college-001";
 const SCHOOL_INSTITUTE_ID = "inst-test-school-001";
 
+// Removes every fixture row that belongs to one test institute. Order matters:
+// `semester` and `student` point at `program` with NO ACTION, and
+// `semester_mark` points at `course` the same way, so children go first.
+// Deleting a student cascades to its marks and links.
+async function resetInstitute(instituteId: string): Promise<void> {
+  const where = { institute_id: instituteId };
+  await prisma.placementOutcome.deleteMany({ where });
+  await prisma.placementApplication.deleteMany({ where });
+  await prisma.driveCriteria.deleteMany({ where });
+  await prisma.placementDrive.deleteMany({ where });
+  await prisma.placementProfile.deleteMany({ where });
+  await prisma.event.deleteMany({ where });
+  await prisma.semesterMark.deleteMany({ where });
+  await prisma.course.deleteMany({ where });
+  await prisma.semester.deleteMany({ where });
+  await prisma.student.deleteMany({ where });
+  await prisma.program.deleteMany({ where });
+  await prisma.department.deleteMany({ where });
+  await prisma.teacher.deleteMany({ where });
+  await prisma.guardian.deleteMany({ where });
+  await prisma.institute.deleteMany({ where: { id: instituteId } });
+}
+
 async function resetFixtures(): Promise<void> {
-  await prisma.placementOutcome.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.placementApplication.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.driveCriteria.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.placementDrive.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.placementProfile.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.event.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.semesterMark.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.course.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.program.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.department.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.semester.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.student.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.teacher.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.guardian.deleteMany({ where: { institute_id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
-  await prisma.institute.deleteMany({ where: { id: { in: [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID] } } });
+  // Self-healing: a previous failed run may have left rows behind.
+  for (const instituteId of [COLLEGE_INSTITUTE_ID, SCHOOL_INSTITUTE_ID]) {
+    await resetInstitute(instituteId);
+  }
 }
 
 beforeAll(async () => {
@@ -175,32 +193,122 @@ describe("Phase 3: College tables", () => {
   });
 
   it("placement profile does not store protected attributes", async () => {
-    // The PlacementProfile schema should NOT have gender, caste, religion,
-    // disability, family_income, region, name, photo, or parents_occupation fields.
-    // This is enforced by the schema design - these fields simply don't exist.
+    // Fairness: a readiness profile may only hold academic/aptitude inputs.
+    // Scan the model in the Prisma schema (the source of truth) for columns
+    // that must never exist.
+    const schema = readFileSync(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
+    const model = /model PlacementProfile \{([\s\S]*?)\n\}/.exec(schema)?.[1];
+    expect(model, "PlacementProfile model not found in schema").toBeTruthy();
+
+    const forbidden = [
+      "gender",
+      "caste",
+      "religion",
+      "disability",
+      "family_income",
+      "income",
+      "region",
+      "name",
+      "photo",
+      "parents_occupation",
+      "occupation",
+      "address",
+      "phone",
+    ];
+    const declaredColumns = model!
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith("//") && !line.startsWith("@@") && !line.startsWith("}"))
+      .map((line) => line.split(/\s+/)[0]!);
+
+    for (const column of forbidden) {
+      expect(declaredColumns, `PlacementProfile must not store '${column}'`).not.toContain(column);
+    }
+
+    // The allowed inputs are present.
+    expect(declaredColumns).toEqual(
+      expect.arrayContaining([
+        "cgpa",
+        "backlogs",
+        "attendance_percentage",
+        "aptitude_score",
+        "technical_score",
+        "communication_score",
+        "projects",
+        "internships",
+        "certifications",
+      ]),
+    );
+  });
+
+  it("stores a placement profile with readiness inputs and rejects out-of-range scores", async () => {
+    const student = await prisma.student.create({
+      data: {
+        id: "stu-test-profile",
+        institute_id: COLLEGE_INSTITUTE_ID,
+        name: "Profile Student",
+        class: "",
+        roll_number: "PROF001",
+        program_id: "prog-test-btech",
+        semester_no: 7,
+      },
+    });
+
     const profile = await prisma.placementProfile.create({
       data: {
         id: "profile-test-001",
         institute_id: COLLEGE_INSTITUTE_ID,
-        student_id: "stu-cse-001", // Will fail if student doesn't exist, but we're testing schema
+        student_id: student.id,
         cgpa: 8.5,
         backlogs: 0,
-        skills: "Java,Python",
-        readiness_estimate: "Moderate",
+        attendance_percentage: 91.25,
+        aptitude_score: 70,
+        technical_score: 80,
+        communication_score: 65,
+        projects: 2,
+        internships: 1,
+        certifications: 1,
       },
     });
-    expect(profile.cgpa).toBe(8.5);
-    expect(profile.backlogs).toBe(0);
-    // Verify no protected attribute fields exist on the model
-    const profileFields = Object.keys(profile);
-    expect(profileFields).not.toContain("gender");
-    expect(profileFields).not.toContain("caste");
-    expect(profileFields).not.toContain("religion");
-    expect(profileFields).not.toContain("disability");
-    expect(profileFields).not.toContain("family_income");
-    expect(profileFields).not.toContain("region");
-    expect(profileFields).not.toContain("photo");
-    expect(profileFields).not.toContain("parents_occupation");
+    expect(Number(profile.cgpa)).toBe(8.5);
+    expect(profile.projects).toBe(2);
+
+    // The DB CHECK constraints are the last line of defence.
+    await expect(
+      prisma.placementProfile.create({
+        data: {
+          id: "profile-test-bad",
+          institute_id: COLLEGE_INSTITUTE_ID,
+          student_id: student.id,
+          aptitude_score: 140,
+        },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("targets events at a department/program and rejects a school event", async () => {
+    const event = await prisma.event.create({
+      data: {
+        id: "event-test-001",
+        institute_id: COLLEGE_INSTITUTE_ID,
+        title: "CSE Guest Lecture",
+        date: new Date("2026-11-01"),
+        department_id: "dept-test-cse",
+        program_id: "prog-test-btech",
+      },
+    });
+    expect(event.program_id).toBe("prog-test-btech");
+
+    await expect(
+      prisma.event.create({
+        data: {
+          id: "event-test-school",
+          institute_id: SCHOOL_INSTITUTE_ID,
+          title: "School Event",
+          date: new Date("2026-11-01"),
+        },
+      }),
+    ).rejects.toThrow();
   });
 });
 
@@ -208,6 +316,9 @@ describe("Phase 3: CGPA/SGPA calculation", () => {
   const CGPA_INSTITUTE_ID = "inst-test-cgpa-001";
 
   beforeAll(async () => {
+    // Self-healing: clear any rows a previous failed run left for this institute.
+    await resetInstitute(CGPA_INSTITUTE_ID);
+
     await prisma.institute.create({
       data: { id: CGPA_INSTITUTE_ID, name: "Test CGPA College", type: "COLLEGE" },
     });
@@ -268,18 +379,14 @@ describe("Phase 3: CGPA/SGPA calculation", () => {
         roll_number: "20CS001",
         program_id: "prog-test-cgpa",
         semester_no: 4,
+        // cgpaService reports this back as `currentSemester`.
+        current_semester: 4,
       },
     });
   });
 
   afterAll(async () => {
-    await prisma.semesterMark.deleteMany({ where: { institute_id: CGPA_INSTITUTE_ID } });
-    await prisma.course.deleteMany({ where: { institute_id: CGPA_INSTITUTE_ID } });
-    await prisma.program.deleteMany({ where: { institute_id: CGPA_INSTITUTE_ID } });
-    await prisma.department.deleteMany({ where: { institute_id: CGPA_INSTITUTE_ID } });
-    await prisma.semester.deleteMany({ where: { institute_id: CGPA_INSTITUTE_ID } });
-    await prisma.student.deleteMany({ where: { institute_id: CGPA_INSTITUTE_ID } });
-    await prisma.institute.delete({ where: { id: CGPA_INSTITUTE_ID } });
+    await resetInstitute(CGPA_INSTITUTE_ID);
   });
 
   it("percentageToGradePoints converts correctly", () => {
@@ -328,8 +435,9 @@ describe("Phase 3: CGPA/SGPA calculation", () => {
     expect(result!.semesterId).toBe("sem-test-cgpa-1");
     expect(result!.semesterName).toBe("Semester 4");
     expect(result!.semesterNumber).toBe(4);
-    // (85 + 90) / 2 = 87.5 -> SGPA = (8.5 + 9.0) / 2 = 8.75
-    expect(result!.sgpa).toBeCloseTo(8.75, 1);
+    // 85% -> 9 grade points, 90% -> 10 grade points (equal 4-credit courses),
+    // so SGPA = (9*4 + 10*4) / 8 = 9.50.
+    expect(result!.sgpa).toBeCloseTo(9.5, 2);
     expect(result!.totalCredits).toBe(8);
     expect(result!.subjects).toHaveLength(2);
   });
@@ -369,5 +477,77 @@ describe("Phase 3: CGPA/SGPA calculation", () => {
     expect(result!.totalCredits).toBeGreaterThan(0);
     expect(result!.semesters).toHaveLength(2);
     expect(result!.currentSemester).toBe(4);
+  });
+
+  it("caches one aggregate row per semester, idempotently, with course_id null", async () => {
+    await updateStudentCGPA(CGPA_INSTITUTE_ID, "stu-test-cgpa-001");
+    await updateStudentCGPA(CGPA_INSTITUTE_ID, "stu-test-cgpa-001");
+
+    const rows = await prisma.semesterMark.findMany({
+      where: { institute_id: CGPA_INSTITUTE_ID, student_id: "stu-test-cgpa-001" },
+      orderBy: { semester_id: "asc" },
+    });
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.course_id === null)).toBe(true);
+
+    // Semester 4: (9*4 + 10*4)/8 = 9.50 over 8 credits.
+    const sem4 = rows.find((row) => row.semester_id === "sem-test-cgpa-1")!;
+    expect(Number(sem4.sgpa)).toBe(9.5);
+    expect(sem4.total_credits).toBe(8);
+
+    // Semester 3: 80% -> 9 points over 4 credits = 9.00.
+    const sem3 = rows.find((row) => row.semester_id === "sem-test-cgpa-3")!;
+    expect(Number(sem3.sgpa)).toBe(9.0);
+
+    // CGPA = (9.5*8 + 9.0*4) / 12 = 112/12 = 9.33.
+    const student = await prisma.student.findUnique({ where: { id: "stu-test-cgpa-001" } });
+    expect(Number(student!.current_cgpa)).toBe(9.33);
+  });
+
+  it("keeps returning null for a school student with no college marks", async () => {
+    // Regression guard: the demo school has no semester-linked marks, so the
+    // extra SemesterMark.course_id column must not change what cgpaService says.
+    await expect(calculateCGPA("inst-demo-001", "stu-5a-001")).resolves.toBeNull();
+  });
+});
+
+// The seeded college ("Sunrise Institute of Technology") carries numbers a
+// person can check on paper:
+//   stu-cse-001, semester 3: CS201, 4 credits, 76/100 -> 8 points -> SGPA 8.00
+//   stu-cse-001, semester 7: CS301, 3 credits, 92/100 -> 10 points -> SGPA 10.00
+//   CGPA = (8*4 + 10*3) / (4 + 3) = 62 / 7 = 8.857... -> 8.86
+describe("Phase 3: seeded college CGPA", () => {
+  it("matches the hand-computed SGPA and CGPA for the seeded student", async () => {
+    const instituteId = "inst-college-001";
+    const studentId = "stu-cse-001";
+
+    const semester3 = await calculateSemesterGPA(instituteId, studentId, "sem-cse-3");
+    expect(semester3).not.toBeNull();
+    expect(semester3!.sgpa).toBe(8.0);
+    expect(semester3!.totalCredits).toBe(4);
+
+    const semester7 = await calculateSemesterGPA(instituteId, studentId, "sem-cse-7");
+    expect(semester7).not.toBeNull();
+    expect(semester7!.sgpa).toBe(10.0);
+    expect(semester7!.totalCredits).toBe(3);
+
+    const cgpa = await calculateCGPA(instituteId, studentId);
+    expect(cgpa).not.toBeNull();
+    expect(cgpa!.totalCredits).toBe(7);
+    expect(cgpa!.cgpa).toBe(8.86);
+
+    // The cached semester rows must agree with the calculated numbers.
+    const cached = await prisma.semesterMark.findMany({
+      where: { institute_id: instituteId, student_id: studentId },
+      orderBy: { semester_id: "asc" },
+    });
+    expect(cached).toHaveLength(2);
+    const weighted = cached.reduce(
+      (total, row) => total + Number(row.sgpa) * row.total_credits,
+      0,
+    );
+    const credits = cached.reduce((total, row) => total + row.total_credits, 0);
+    expect(Math.round((weighted / credits) * 100) / 100).toBe(8.86);
+    expect(cached.every((row) => row.course_id !== null)).toBe(true);
   });
 });

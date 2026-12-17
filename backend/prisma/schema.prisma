@@ -212,7 +212,7 @@ model Student {
   semester_no    Int?
   roll_number    String
   // College fields
-  current_cgpa   Decimal? @db.Decimal(3, 2)
+  current_cgpa   Decimal? @db.Decimal(4, 2)
   total_credits  Int?
   current_semester Int?
   created_at     DateTime @default(now()) @db.Timestamptz(3)
@@ -226,8 +226,9 @@ model Student {
   escalations     Escalation[]
   semester_marks  SemesterMark[]
   // Phase 3 college relations
-  placementProfiles PlacementProfile[]
+  placementProfile PlacementProfile?
   placementApplications PlacementApplication[]
+  program         Program?              @relation(fields: [program_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
   // Phase 2 school relations. NoAction: deleting a class/section must never
   // delete or null a student (institute_id is part of the key and NOT NULL).
   className       Class?                @relation("StudentClass", fields: [class_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
@@ -380,7 +381,7 @@ model SemesterMark {
   student_id   String
   semester_id  String
   course_id    String?  // College course this mark belongs to
-  sgpa         Decimal  @db.Decimal(3, 2)
+  sgpa         Decimal  @db.Decimal(4, 2)
   total_credits Int
   created_at   DateTime @default(now()) @db.Timestamptz(3)
   updated_at   DateTime @default(now()) @db.Timestamptz(3) @updatedAt
@@ -390,8 +391,9 @@ model SemesterMark {
   semester  Semester  @relation(fields: [semester_id], references: [id], onDelete: Cascade)
   course    Course?   @relation(fields: [course_id, institute_id], references: [id, institute_id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@unique([student_id, semester_id])
+  @@unique([student_id, semester_id, course_id])
   @@index([institute_id, student_id])
+  @@index([institute_id, course_id])
   @@map("semester_mark")
 }
 
@@ -768,6 +770,7 @@ model Department {
 
   institute   Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
   programs    Program[]
+  events      Event[]
 
   @@unique([institute_id, name])
   @@unique([id, institute_id])
@@ -787,6 +790,8 @@ model Program {
   department  Department  @relation(fields: [department_id, institute_id], references: [id, institute_id], onDelete: Cascade)
   courses     Course[]
   semesters   Semester[]
+  students    Student[]
+  events      Event[]
 
   @@unique([institute_id, name])
   @@unique([id, institute_id])
@@ -796,6 +801,10 @@ model Program {
 }
 
 model Course {
+  // Credits live on the course itself (1:1 with a course). A separate
+  // CourseCredit table would duplicate the same number in a second row, so it
+  // was deliberately skipped; SemesterMark/Mark rows carry the credits used by
+  // the CGPA calculation.
   id           String   @id
   institute_id String
   program_id   String
@@ -822,29 +831,45 @@ model Event {
   title        String
   description  String?
   date         DateTime @db.Date
+  // Optional targeting: null/null means a whole-college event.
+  department_id String?
+  program_id    String?
   created_at   DateTime @default(now()) @db.Timestamptz(3)
 
-  institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  institute  Institute  @relation(fields: [institute_id], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [department_id, institute_id], references: [id, institute_id], onDelete: Cascade)
+  program    Program?    @relation(fields: [program_id, institute_id], references: [id, institute_id], onDelete: Cascade)
 
   @@index([institute_id])
   @@index([institute_id, date])
+  @@index([institute_id, department_id])
+  @@index([institute_id, program_id])
   @@map("event")
 }
 
+// Readiness inputs only. Protected attributes (gender, caste, religion,
+// disability, family income, region, name, photo, parents' occupation) are
+// deliberately absent; tests/phase3-college.test.ts scans the schema for them.
 model PlacementProfile {
   id           String   @id
   institute_id String
   student_id   String
-  cgpa         Decimal  @db.Decimal(3, 2)
-  backlogs     Int
-  skills       String?
-  readiness_estimate String?  // Lower, Moderate, Higher
+  cgpa         Decimal? @db.Decimal(4, 2)
+  backlogs     Int      @default(0)
+  attendance_percentage Decimal? @db.Decimal(5, 2)
+  aptitude_score    Int?
+  technical_score   Int?
+  communication_score Int?
+  projects     Int      @default(0)
+  internships  Int      @default(0)
+  certifications Int    @default(0)
   created_at   DateTime @default(now()) @db.Timestamptz(3)
 
   institute Institute @relation(fields: [institute_id], references: [id], onDelete: Cascade)
-  student   Student   @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  student   Student   @relation(fields: [student_id, institute_id], references: [id, institute_id], onDelete: Cascade)
 
-  @@unique([student_id])
+  @@unique([student_id, institute_id])
+  @@unique([id, institute_id])
   @@index([institute_id])
   @@map("placement_profile")
 }
@@ -870,7 +895,7 @@ model DriveCriteria {
   id           String   @id
   institute_id String
   drive_id     String
-  min_cgpa     Decimal? @db.Decimal(3, 2)
+  min_cgpa     Decimal? @db.Decimal(4, 2)
   max_backlogs Int?
   required_skills String?
   created_at   DateTime @default(now()) @db.Timestamptz(3)

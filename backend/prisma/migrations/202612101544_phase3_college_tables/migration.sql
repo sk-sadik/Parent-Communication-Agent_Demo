@@ -53,22 +53,46 @@ CREATE TABLE "event" (
     "title" TEXT NOT NULL,
     "description" TEXT,
     "date" DATE NOT NULL,
+    -- Optional targeting: a department- or program-wide event. Null means the
+    -- whole college sees it.
+    "department_id" TEXT,
+    "program_id" TEXT,
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "event_pkey" PRIMARY KEY ("id")
 );
 
+-- Placement readiness inputs only. Never protected attributes: there is no
+-- gender, caste, religion, disability, income, region, name, photo or
+-- parents' occupation column, and tests/schema scans assert that.
 CREATE TABLE "placement_profile" (
     "id" TEXT NOT NULL,
     "institute_id" TEXT NOT NULL,
     "student_id" TEXT NOT NULL,
-    "cgpa" DECIMAL(3,2) NOT NULL,
+    "cgpa" DECIMAL(3,2),
     "backlogs" INTEGER NOT NULL DEFAULT 0,
-    "skills" TEXT,
-    "readiness_estimate" TEXT,
+    "attendance_percentage" DECIMAL(5,2),
+    "aptitude_score" INTEGER,
+    "technical_score" INTEGER,
+    "communication_score" INTEGER,
+    "projects" INTEGER NOT NULL DEFAULT 0,
+    "internships" INTEGER NOT NULL DEFAULT 0,
+    "certifications" INTEGER NOT NULL DEFAULT 0,
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "placement_profile_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "placement_profile_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "placement_profile_cgpa_check"
+      CHECK ("cgpa" IS NULL OR ("cgpa" >= 0 AND "cgpa" <= 10)),
+    CONSTRAINT "placement_profile_attendance_check"
+      CHECK ("attendance_percentage" IS NULL OR ("attendance_percentage" >= 0 AND "attendance_percentage" <= 100)),
+    CONSTRAINT "placement_profile_aptitude_check"
+      CHECK ("aptitude_score" IS NULL OR ("aptitude_score" >= 0 AND "aptitude_score" <= 100)),
+    CONSTRAINT "placement_profile_technical_check"
+      CHECK ("technical_score" IS NULL OR ("technical_score" >= 0 AND "technical_score" <= 100)),
+    CONSTRAINT "placement_profile_communication_check"
+      CHECK ("communication_score" IS NULL OR ("communication_score" >= 0 AND "communication_score" <= 100)),
+    CONSTRAINT "placement_profile_counts_check"
+      CHECK ("backlogs" >= 0 AND "projects" >= 0 AND "internships" >= 0 AND "certifications" >= 0)
 );
 
 CREATE TABLE "placement_drive" (
@@ -123,6 +147,15 @@ CREATE TABLE "placement_outcome" (
 ALTER TABLE "semester" ADD COLUMN "program_id" TEXT;
 ALTER TABLE "semester_mark" ADD COLUMN "course_id" TEXT;
 
+-- A semester now holds one mark row per course, so the old
+-- (student, semester) unique constraint has to go. The single-course case is
+-- unaffected: course_id is part of the new key. No data is lost; the
+-- constraint is a uniqueness rule, not a column.
+ALTER TABLE "semester_mark" DROP CONSTRAINT IF EXISTS "semester_mark_student_id_semester_id_key";
+DROP INDEX IF EXISTS "semester_mark_student_id_semester_id_key";
+CREATE INDEX "semester_mark_institute_id_course_id_idx" ON "semester_mark"("institute_id", "course_id");
+CREATE UNIQUE INDEX "semester_mark_student_id_semester_id_course_id_key" ON "semester_mark"("student_id", "semester_id", "course_id");
+
 -- ---------------------------------------------------------------------------
 -- 3) Indexes
 -- ---------------------------------------------------------------------------
@@ -143,12 +176,16 @@ CREATE UNIQUE INDEX "course_id_institute_id_key" ON "course"("id", "institute_id
 
 CREATE INDEX "event_institute_id_idx" ON "event"("institute_id");
 CREATE INDEX "event_institute_id_date_idx" ON "event"("institute_id", "date");
+CREATE INDEX "event_institute_id_department_id_idx" ON "event"("institute_id", "department_id");
+CREATE INDEX "event_institute_id_program_id_idx" ON "event"("institute_id", "program_id");
 
 CREATE INDEX "placement_profile_institute_id_idx" ON "placement_profile"("institute_id");
-CREATE UNIQUE INDEX "placement_profile_student_id_key" ON "placement_profile"("student_id");
+CREATE UNIQUE INDEX "placement_profile_student_id_institute_id_key" ON "placement_profile"("student_id", "institute_id");
+CREATE UNIQUE INDEX "placement_profile_id_institute_id_key" ON "placement_profile"("id", "institute_id");
 
 CREATE INDEX "placement_drive_institute_id_idx" ON "placement_drive"("institute_id");
 CREATE INDEX "placement_drive_institute_id_date_idx" ON "placement_drive"("institute_id", "date");
+CREATE UNIQUE INDEX "placement_drive_id_institute_id_key" ON "placement_drive"("id", "institute_id");
 
 CREATE INDEX "drive_criteria_institute_id_idx" ON "drive_criteria"("institute_id");
 CREATE UNIQUE INDEX "drive_criteria_drive_id_key" ON "drive_criteria"("drive_id");
@@ -163,8 +200,7 @@ CREATE UNIQUE INDEX "placement_outcome_application_id_key" ON "placement_outcome
 CREATE UNIQUE INDEX "placement_outcome_application_id_institute_id_key" ON "placement_outcome"("application_id", "institute_id");
 
 -- Targets of composite foreign keys.
-CREATE UNIQUE INDEX "program_id_institute_id_key" ON "program"("id", "institute_id");
-CREATE UNIQUE INDEX "course_id_institute_id_key" ON "course"("id", "institute_id");
+-- program_id_institute_id_key and course_id_institute_id_key already created above.
 -- student_id_institute_id_key already exists from Phase 2.
 CREATE UNIQUE INDEX IF NOT EXISTS "student_id_institute_id_key" ON "student"("id", "institute_id");
 
@@ -181,6 +217,8 @@ ALTER TABLE "course" ADD CONSTRAINT "course_institute_id_fkey" FOREIGN KEY ("ins
 ALTER TABLE "course" ADD CONSTRAINT "course_program_id_institute_id_fkey" FOREIGN KEY ("program_id", "institute_id") REFERENCES "program"("id", "institute_id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "event" ADD CONSTRAINT "event_institute_id_fkey" FOREIGN KEY ("institute_id") REFERENCES "institute"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "event" ADD CONSTRAINT "event_department_id_institute_id_fkey" FOREIGN KEY ("department_id", "institute_id") REFERENCES "department"("id", "institute_id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "event" ADD CONSTRAINT "event_program_id_institute_id_fkey" FOREIGN KEY ("program_id", "institute_id") REFERENCES "program"("id", "institute_id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "placement_profile" ADD CONSTRAINT "placement_profile_institute_id_fkey" FOREIGN KEY ("institute_id") REFERENCES "institute"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "placement_profile" ADD CONSTRAINT "placement_profile_student_id_institute_id_fkey" FOREIGN KEY ("student_id", "institute_id") REFERENCES "student"("id", "institute_id") ON DELETE CASCADE ON UPDATE CASCADE;

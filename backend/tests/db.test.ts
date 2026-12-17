@@ -1,10 +1,17 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { EXPECTED_COUNTS, INSTITUTE_ID, seed } from "../prisma/seed.js";
+import {
+  COLLEGE_EXPECTED_COUNTS,
+  COLLEGE_INSTITUTE_ID,
+  EXPECTED_COUNTS,
+  INSTITUTE_ID,
+  seed,
+} from "../prisma/seed.js";
 import { prisma } from "../src/db/prisma.js";
 
-async function counts() {
+// Every count is scoped to one institute, so the school and college fixtures
+// cannot mask each other's drift.
+async function counts(instituteId: string) {
   const [
-    institute,
     teacher,
     student,
     guardian,
@@ -17,32 +24,31 @@ async function counts() {
     escalation,
     auditLog,
   ] = await Promise.all([
-    prisma.institute.count(),
-    prisma.teacher.count(),
-    prisma.student.count(),
-    prisma.guardian.count(),
-    prisma.guardianStudentLink.count(),
-    prisma.activationCode.count(),
-    prisma.attendance.count(),
-    prisma.mark.count(),
+    prisma.teacher.count({ where: { institute_id: instituteId } }),
+    prisma.student.count({ where: { institute_id: instituteId } }),
+    prisma.guardian.count({ where: { institute_id: instituteId } }),
+    prisma.guardianStudentLink.count({ where: { institute_id: instituteId } }),
+    prisma.activationCode.count({ where: { institute_id: instituteId } }),
+    prisma.attendance.count({ where: { institute_id: instituteId } }),
+    prisma.mark.count({ where: { institute_id: instituteId } }),
     // Announcements are also created by the dashboard/bot during a demo, so
     // count only the three the seed itself owns (fixture-based, drift-proof).
     prisma.announcement.count({
-      where: { id: { in: ["ann-5a-sports", "ann-5a-exam", "ann-6a-draft"] } },
+      where: { institute_id: instituteId, id: { in: ["ann-5a-sports", "ann-5a-exam", "ann-6a-draft"] } },
     }),
-    prisma.fee.count(),
+    prisma.fee.count({ where: { institute_id: instituteId } }),
     // Escalations are created by real bot usage too, so count only the two the
     // seed itself owns.
-    prisma.escalation.count({ where: { id: { in: ["esc-001", "esc-002"] } } }),
+    prisma.escalation.count({ where: { institute_id: instituteId, id: { in: ["esc-001", "esc-002"] } } }),
     // audit_log is append-only and grows with real bot usage, so this test
     // checks only the two rows the seed itself owns.
     prisma.auditLog.count({
-      where: { id: { in: ["audit-seed-001", "audit-seed-002"] } },
+      where: { institute_id: instituteId, id: { in: ["audit-seed-001", "audit-seed-002"] } },
     }),
   ]);
 
   return {
-    institute,
+    institute: await prisma.institute.count({ where: { id: instituteId } }),
     teacher,
     student,
     guardian,
@@ -57,21 +63,71 @@ async function counts() {
   };
 }
 
+async function collegeCounts(instituteId: string) {
+  const base = await counts(instituteId);
+  const [
+    department,
+    program,
+    course,
+    semester,
+    semesterMark,
+    event,
+    placementProfile,
+    placementDrive,
+    driveCriteria,
+    placementApplication,
+    placementOutcome,
+  ] = await Promise.all([
+    prisma.department.count({ where: { institute_id: instituteId } }),
+    prisma.program.count({ where: { institute_id: instituteId } }),
+    prisma.course.count({ where: { institute_id: instituteId } }),
+    prisma.semester.count({ where: { institute_id: instituteId } }),
+    prisma.semesterMark.count({ where: { institute_id: instituteId } }),
+    prisma.event.count({ where: { institute_id: instituteId } }),
+    prisma.placementProfile.count({ where: { institute_id: instituteId } }),
+    prisma.placementDrive.count({ where: { institute_id: instituteId } }),
+    prisma.driveCriteria.count({ where: { institute_id: instituteId } }),
+    prisma.placementApplication.count({ where: { institute_id: instituteId } }),
+    prisma.placementOutcome.count({ where: { institute_id: instituteId } }),
+  ]);
+
+  return {
+    ...base,
+    department,
+    program,
+    course,
+    semester,
+    semester_mark: semesterMark,
+    event,
+    placement_profile: placementProfile,
+    placement_drive: placementDrive,
+    drive_criteria: driveCriteria,
+    placement_application: placementApplication,
+    placement_outcome: placementOutcome,
+  };
+}
+
 afterAll(async () => {
   await prisma.$disconnect();
 });
 
 describe("seed data", () => {
-  it("creates the expected number of rows in every table", async () => {
-    const actual = await counts();
+  it("creates the expected school rows", async () => {
+    const actual = await counts(INSTITUTE_ID);
     expect(actual).toEqual(EXPECTED_COUNTS);
   });
 
+  it("creates the expected college rows", async () => {
+    const actual = await collegeCounts(COLLEGE_INSTITUTE_ID);
+    expect(actual).toEqual(COLLEGE_EXPECTED_COUNTS);
+  });
+
   it("is idempotent: re-running the seed does not duplicate rows", async () => {
-    const before = await counts();
+    const beforeSchool = await counts(INSTITUTE_ID);
+    const beforeCollege = await collegeCounts(COLLEGE_INSTITUTE_ID);
     await seed();
-    const after = await counts();
-    expect(after).toEqual(before);
+    expect(await counts(INSTITUTE_ID)).toEqual(beforeSchool);
+    expect(await collegeCounts(COLLEGE_INSTITUTE_ID)).toEqual(beforeCollege);
   });
 
   it("gives every student exactly one fee-contact guardian", async () => {

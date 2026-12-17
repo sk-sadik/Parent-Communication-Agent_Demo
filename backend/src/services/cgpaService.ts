@@ -170,27 +170,40 @@ export async function updateStudentCGPA(
 
   // Update or create semester marks
   for (const sem of cgpaResult.semesters) {
-    await prisma.semesterMark.upsert({
+    // The cached row is the aggregate for the whole semester, so it carries no
+    // course_id. Per-course rows are written by college mark imports. A
+    // nullable column cannot be part of an upsert key, so find it first.
+    const existing = await prisma.semesterMark.findFirst({
       where: {
-        student_id_semester_id: {
-          student_id: studentId,
-          semester_id: sem.semesterId,
-        },
-      },
-      update: {
-        sgpa: sem.sgpa,
-        total_credits: sem.totalCredits,
-        updated_at: new Date(),
-      },
-      create: {
-        id: randomUUID(),
-        institute_id: instituteId,
         student_id: studentId,
         semester_id: sem.semesterId,
-        sgpa: sem.sgpa,
-        total_credits: sem.totalCredits,
+        course_id: null,
       },
+      select: { id: true },
     });
+
+    if (existing) {
+      await prisma.semesterMark.update({
+        where: { id: existing.id },
+        data: {
+          sgpa: sem.sgpa,
+          total_credits: sem.totalCredits,
+          updated_at: new Date(),
+        },
+      });
+    } else {
+      await prisma.semesterMark.create({
+        data: {
+          id: randomUUID(),
+          institute_id: instituteId,
+          student_id: studentId,
+          semester_id: sem.semesterId,
+          course_id: null,
+          sgpa: sem.sgpa,
+          total_credits: sem.totalCredits,
+        },
+      });
+    }
   }
 
   return cgpaResult;
