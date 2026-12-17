@@ -61,6 +61,7 @@ class Student(Base):
     student_code: Mapped[str] = mapped_column(String(64), nullable=False)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     telegram_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     created_by_upload_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
 
     classroom: Mapped["ClassRoom"] = relationship(back_populates="students")

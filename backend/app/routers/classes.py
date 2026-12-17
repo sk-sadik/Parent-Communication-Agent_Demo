@@ -172,6 +172,7 @@ def list_students(
                 "student_code": student.student_code,
                 "full_name": student.full_name,
                 "telegram_id": student.telegram_id,
+                "telegram_linked": bool(student.telegram_chat_id),
                 "values": latest_values_by_student.get(student.id, {}),
             }
         )
@@ -253,5 +254,6 @@ def get_student_profile(
         "student_code": student.student_code,
         "full_name": student.full_name,
         "telegram_id": student.telegram_id,
+        "telegram_linked": bool(student.telegram_chat_id),
         "parameters": parameters,
     }

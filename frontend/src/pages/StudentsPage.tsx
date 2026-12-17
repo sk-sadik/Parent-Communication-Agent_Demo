@@ -90,11 +90,17 @@ export function StudentsPage() {
           const val = info.getValue() as string | null;
           if (!val) return <span className="text-gray-400">—</span>;
           const isCopied = copiedId === val;
+          const linked = info.row.original.telegram_linked;
           return (
             <div className="inline-flex items-center gap-1.5">
               <span className="font-mono text-xs text-[#1F2937] bg-[#F7F8FA] border border-[#E5E7EB] px-2 py-0.5 rounded-[4px] tabular-nums">
                 {val}
               </span>
+              {linked && (
+                <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  Linked
+                </span>
+              )}
               <button
                 type="button"
                 onClick={(e) => handleCopyTelegramId(e, val)}

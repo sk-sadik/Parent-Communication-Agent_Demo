@@ -82,6 +82,7 @@ export interface StudentRow {
   student_code: string;
   full_name: string;
   telegram_id: string | null;
+  telegram_linked?: boolean;
   values: Record<string, StudentValueEntry>;
 }
 
@@ -123,6 +124,7 @@ export interface StudentProfile {
   student_code: string;
   full_name: string;
   telegram_id: string | null;
+  telegram_linked?: boolean;
   parameters: StudentProfileParameter[];
 }
 
